@@ -259,18 +259,22 @@ public class LocalPylon extends DefaultPylonImplementation implements RunnableEn
 	 */
 	protected boolean deliver(AgentWave wave) {
 		boolean deliveredAll = true;
+		int destinationCount = wave.getCompleteDestinations().size();
 
-		for(AgentWave waveForDestination : wave.splitByDestination()) {
-			String agentName = waveForDestination.getFirstDestinationElement();
+		for(int i = 0; i < destinationCount; i++) {
+			String agentName = wave.getFirstDestinationElement();
 			WaveReceiver receiver = messageReceivers.get(agentName);
+			
 			if(receiver == null) {
 				le("Unable to find destination [] for wave [].", agentName, wave);
 				// TODO manage undeliverables
 				deliveredAll = false;
-				continue;
 			}
-			
-			receiver.receive(waveForDestination);
+			else {
+				receiver.receive(wave);
+			}
+
+			wave.rotateDestinations(1);
 		}
 		return deliveredAll;
 	}
