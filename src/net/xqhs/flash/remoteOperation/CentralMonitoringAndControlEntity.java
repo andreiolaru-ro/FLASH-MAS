@@ -475,10 +475,12 @@ public class CentralMonitoringAndControlEntity extends EntityCore<Pylon> {
 
 			case KEEP_ALIVE:
 				if(entitiesData.containsKey(sourceEntity)) {
-					entitiesData.get(sourceEntity).lastKeepAliveTime = System.currentTimeMillis();
-					if ("INACTIVE".equals(entitiesData.get(sourceEntity).getStatus())) {
-						entitiesData.get(sourceEntity).setStatus(Fields.RUNNING_STATUS_RUNNING.name());
-						entitiesData.get(sourceEntity).setAppStatus(Fields.RUNNING_STATUS_RUNNING.name());
+					EntityData ed = entitiesData.get(sourceEntity);
+					if(ed.lastKeepAliveTime != -1)
+						ed.lastKeepAliveTime = System.currentTimeMillis();
+					if ("INACTIVE".equals(ed.getStatus())) {
+						ed.setStatus(Fields.RUNNING_STATUS_RUNNING.name());
+						ed.setAppStatus(Fields.RUNNING_STATUS_RUNNING.name());
 						if(gui != null) {
 							gui.sendOutput(new AgentWave(Fields.RUNNING_STATUS_RUNNING.name(), sourceEntity, ENTITY_STATUS_ELEMENT));
 							gui.sendOutput(new AgentWave(Fields.RUNNING_STATUS_RUNNING.name(), sourceEntity, ENTITY_APP_STATUS_ELEMENT));
@@ -638,10 +640,13 @@ public class CentralMonitoringAndControlEntity extends EntityCore<Pylon> {
 				}
 				pushDaemonListToGui();
 				return true;
+			// Simulation nodes are step-driven (and may be paused), so disable wall-clock keep-alive timeouts for their agents.
 			case REGISTER_ENTITIES:
 				String node = sourceEntity;
 				if(!allNodeEntities.containsKey(node))
 					allNodeEntities.put(node, new LinkedHashMap<>());
+				boolean isSimulationNode = wave.getContentElements().stream()
+						.anyMatch(en -> "executor".equals(wave.get(en)));
 				for(String entityName : wave.getContentElements()) {
 					String category = wave.get(entityName);
 					if(!allNodeEntities.get(node).containsKey(category))
@@ -655,7 +660,7 @@ public class CentralMonitoringAndControlEntity extends EntityCore<Pylon> {
 					ed.setNodeName(node);
 
 					boolean isAgent = "agent".equals(category) || "mobileComposite".equals(category);
-					if (isAgent) {
+					if (isAgent && !isSimulationNode) {
 						ed.lastKeepAliveTime = System.currentTimeMillis();
 					}
 
@@ -788,18 +793,30 @@ public class CentralMonitoringAndControlEntity extends EntityCore<Pylon> {
 				pushDaemonListToGui();
 				return true;
 			case START_APPLICATION:
-				li("Broadcasting START to all agents.");
-				broadcastCommandToAgents("START_APPLICATION");
+				if(sendCommandToExecutors("START_APPLICATION"))
+					li("Sent START_APPLICATION to simulation executor(s).");
+				else {
+					li("Broadcasting START to all agents.");
+					broadcastCommandToAgents("START_APPLICATION");
+				}
 				return true;
 
 			case STOP_APPLICATION:
-				li("Broadcasting STOP to all agents.");
-				broadcastCommandToAgents("STOP_APPLICATION");
+				if(sendCommandToExecutors("STOP_APPLICATION"))
+					li("Sent STOP_APPLICATION to simulation executor(s).");
+				else {
+					li("Broadcasting STOP to all agents.");
+					broadcastCommandToAgents("STOP_APPLICATION");
+				}
 				return true;
 
 			case PAUSE_APPLICATION:
-				li("Broadcasting PAUSE to all agents.");
-				broadcastCommandToAgents("PAUSE_APPLICATION");
+				if(sendCommandToExecutors("PAUSE_APPLICATION"))
+					li("Sent PAUSE_APPLICATION to simulation executor(s).");
+				else {
+					li("Broadcasting PAUSE to all agents.");
+					broadcastCommandToAgents("PAUSE_APPLICATION");
+				}
 				return true;
 
 			default:
@@ -1051,5 +1068,30 @@ public class CentralMonitoringAndControlEntity extends EntityCore<Pylon> {
 				}
 			}
 		}
+	}
+
+	/**
+	 * Routes a global application command to all registered {@code executor} entities via their host node.
+	 *
+	 * @param commandName the global command name (e.g., {@code START_APPLICATION}, {@code PAUSE_APPLICATION}, {@code STOP_APPLICATION}).
+	 * @return {@code true} if at least one executor command was sent; {@code false} if no executors are registered.
+	 */
+	private boolean sendCommandToExecutors(String commandName) {
+		boolean sentAny = false;
+		for (Map.Entry<String, HashMap<String, List<String>>> nodeEntry : allNodeEntities.entrySet()) {
+			String nodeName = nodeEntry.getKey();
+			List<String> executors = nodeEntry.getValue().get("executor");
+			if (executors == null || executors.isEmpty())
+				continue;
+			for (String executorName : executors) {
+				AgentWave wave = new AgentWave();
+				wave.resetDestination(nodeName, executorName, commandName);
+				wave.addSourceElements(getName());
+				if (centralMessagingShard != null && centralMessagingShard.sendMessage(wave)) {
+					sentAny = true;
+				}
+			}
+		}
+		return sentAny;
 	}
 }

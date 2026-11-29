@@ -21,6 +21,7 @@ import java.util.Timer;
 import java.util.TimerTask;
 import java.util.stream.Collectors;
 
+import net.xqhs.flash.abms.Simulation;
 import net.xqhs.flash.core.DeploymentConfiguration;
 import net.xqhs.flash.core.agent.AgentEvent;
 import net.xqhs.flash.core.agent.AgentEvent.AgentEventType;
@@ -124,17 +125,25 @@ public class RemoteOperationShard extends AgentShardGeneral {
 	 */
 	protected long							updateFrequency			= -1;
 	/**
+	 * {@code true} if this shard runs inside a {@link Simulation} context (step-driven, no timers).
+	 */
+	protected boolean						inSimulation			= false;
+	/**
+	 * Tracks whether the initial status update has been sent in simulation mode.
+	 */
+	protected boolean						initialUpdateSent		= false;
+	/**
 	 * Buffered output waves per port, for the {@link #sendOutput} path.
 	 * Each port keeps only the latest wave — a new {@link #sendOutput} call on the same port overwrites completely.
 	 */
 	protected Map<String, AgentWave>		bufferedOutputs			= new LinkedHashMap<>();
 	/**
-	 * Combined keepalive + initial GUI-registration timer (replaces the former separate remoteDelay timer).
-	 * On the first tick it also sends the GUI update; on subsequent ticks it only sends keepalives.
+	 * Combined keepalive + initial GUI-registration timer (only used outside simulation mode).
 	 */
-	Timer									agentKeepAliveTimer		= new Timer();
+	Timer									agentKeepAliveTimer		= null;
 	/**
-	 * Periodic timer that fires {@link #sendUpdate()} when {@link PropertyContainer}s are registered.
+	 * Periodic timer that fires {@link #sendUpdate()} when {@link PropertyContainer}s are registered
+	 * (only used outside simulation mode).
 	 */
 	protected Timer							periodicSendUpdateTimer	= null;
 	/**
@@ -207,46 +216,39 @@ public class RemoteOperationShard extends AgentShardGeneral {
 						lf("Unknown command received: []", command);
 						break;
 				}
-				// // TODO this is not needed anymore, routing should be done directly
-				// if(CentralMonitoringAndControlEntity.Operations.GUI_INPUT_TO_ENTITY ==
-				// CentralMonitoringAndControlEntity.Operations
-				// .getRoute(wave)) {
-				// wave.removeFirstDestinationElement();
-				// wave.removeKey(AgentWave.SOURCE_ELEMENT);
-				// String port = wave.getFirstDestinationElement();
-				// wave.addSourceElements(port);
-				// wave.resetDestination(AgentWave.ADDRESS_SEPARATOR);
-				// ((GuiShard) getAgentShard(StandardAgentShard.GUI.toAgentShardDesignation())).postActiveInput(port,
-				// wave);
-				// }
 				return;
 			case AGENT_START:
 				entityStatus[0] = Fields.RUNNING_STATUS_RUNNING;
-				long initialDelay = 0;
-				if(getShardData().containsKey(WAIT_PARAMETER_NAME))
-					initialDelay = Long.parseLong(getShardData().get(WAIT_PARAMETER_NAME));
-				// Combined timer: on first tick performs the initial GUI registration (what the former
-				// remoteDelay timer did), then sends keepalives on every subsequent tick.
-				agentKeepAliveTimer.scheduleAtFixedRate(new TimerTask() {
-					private boolean isFirstRun = true;
+				inSimulation = getFullContext().stream().anyMatch(ctx -> ctx instanceof Simulation);
+				if(!inSimulation) {
+					long initialDelay = 0;
+					if(getShardData().containsKey(WAIT_PARAMETER_NAME))
+						initialDelay = Long.parseLong(getShardData().get(WAIT_PARAMETER_NAME));
+					agentKeepAliveTimer = new Timer(true);
+					agentKeepAliveTimer.scheduleAtFixedRate(new TimerTask() {
+						private boolean isFirstRun = true;
 
-					@Override
-					public void run() {
-						if(isFirstRun) {
-							sendGuiUpdate();
-							isFirstRun = false;
+						@Override
+						public void run() {
+							if(isFirstRun) {
+								sendGuiUpdate();
+								isFirstRun = false;
+							}
+							AgentWave keepAliveWave = CentralMonitoringAndControlEntity.KEEP_ALIVE
+									.instantiate(DeploymentConfiguration.CENTRAL_MONITORING_ENTITY_NAME)
+									.addSourceElements(SHARD_ENDPOINT);
+							sendMessage(keepAliveWave);
 						}
-						AgentWave keepAliveWave = CentralMonitoringAndControlEntity.KEEP_ALIVE
-								.instantiate(DeploymentConfiguration.CENTRAL_MONITORING_ENTITY_NAME)
-								.addSourceElements(SHARD_ENDPOINT);
-						sendMessage(keepAliveWave);
-					}
-				}, initialDelay, timeDelay);
-				sendStatusUpdate();
+					}, initialDelay, timeDelay);
+					sendStatusUpdate();
+				}
 				return;
 			case AGENT_STOP:
 				entityStatus[1] = Fields.RUNNING_STATUS_STOPPED;
-				agentKeepAliveTimer.cancel();
+				if(agentKeepAliveTimer != null) {
+					agentKeepAliveTimer.cancel();
+					agentKeepAliveTimer = null;
+				}
 				if(periodicSendUpdateTimer != null) {
 					periodicSendUpdateTimer.cancel();
 					periodicSendUpdateTimer = null;
@@ -278,7 +280,6 @@ public class RemoteOperationShard extends AgentShardGeneral {
 		String status = Arrays.stream(entityStatus).map(Fields::toString).collect(Collectors.joining(" | "));
 		li("Status of [] is [].", getAgent().getEntityName(), status);
 		AgentWave update = CentralMonitoringAndControlEntity.UPDATE_ENTITY_STATUS
-				// FIXME this should be sent to each remote
 				.instantiate(DeploymentConfiguration.CENTRAL_MONITORING_ENTITY_NAME, (Object[]) entityStatus)
 				.addSourceElements(SHARD_ENDPOINT);
 		if(!sendMessage(update))
@@ -342,24 +343,15 @@ public class RemoteOperationShard extends AgentShardGeneral {
 
 	/**
 	 * Buffers a GUI output wave for the given port and sends it immediately to M&amp;C.
-	 * <p>
-	 * If a wave was already buffered for the same port, it is replaced completely (latest-wins per port).
-	 * No rate limiting is applied here — {@link net.xqhs.flash.web.WebEntity} handles batching at its
-	 * own frequency before forwarding to the GUI.
 	 *
 	 * @param wave
 	 *            the output wave; its first destination element must be the target port.
 	 */
 	public void sendOutput(AgentWave wave) {
-		// TODO check if waves are cloned when sending. Must clone waves because their destination / source parameters
-		// are processed and changed
 		String port = wave.getFirstDestinationElement();
-		
-		// the source is this shard, within this agent
+
 		wave.addSourceElements(getAgent().getEntityName(), SHARD_ENDPOINT);
-		// the wave already has the destination as port and the content to output to the port
 		wave.prependDestination(CentralMonitoringAndControlEntity.ENTITY_GUI_OUTPUT.s());
-		// FIXME this should be sent to each remote
 		wave.prependDestination(DeploymentConfiguration.CENTRAL_MONITORING_ENTITY_NAME);
 		interfaceSpecification.applyUpdate(port, wave);
 		bufferedOutputs.put(port, wave);
@@ -367,10 +359,21 @@ public class RemoteOperationShard extends AgentShardGeneral {
 	}
 
 	/**
+	 * Called by steppable agents at each simulation step to push updates without relying on timers.
+	 */
+	public void step() {
+		if(!inSimulation)
+			return;
+		if(!initialUpdateSent) {
+			sendStatusUpdate();
+			initialUpdateSent = true;
+		}
+		sendUpdate();
+	}
+
+	/**
 	 * Flushes all buffered output waves (one per port) and collects properties from all registered
 	 * {@link PropertyContainer}s, sending one wave per container to {@code RECEIVE_METRIC}.
-	 * <p>
-	 * If {@link PropertyContainer}s are registered but {@link #updateFrequency} is negative, an error is logged.
 	 */
 	public void sendUpdate() {
 		if(!bufferedOutputs.isEmpty()) {
@@ -383,7 +386,7 @@ public class RemoteOperationShard extends AgentShardGeneral {
 			bufferedOutputs.clear();
 		}
 		if(!propertyContainers.isEmpty()) {
-			if(updateFrequency < 0)
+			if(!inSimulation && updateFrequency < 0)
 				le("PropertyContainers are registered but update-frequency is -1; periodic sends not possible.");
 			else
 				for(Map.Entry<PropertyContainer, Set<String>> entry : propertyContainers.entrySet()) {
@@ -406,12 +409,7 @@ public class RemoteOperationShard extends AgentShardGeneral {
 
 	/**
 	 * Registers a {@link PropertyContainer} that will supply values for the given properties at each
-	 * {@link #sendUpdate()} call. Properties are always sent to {@code RECEIVE_METRIC} on the central
-	 * monitoring entity.
-	 * <p>
-	 * Logs an error and returns without registering if any property is already owned by another container. On the
-	 * first successful registration a periodic {@link #sendUpdate()} timer is started (error if
-	 * {@link #updateFrequency} is negative).
+	 * {@link #sendUpdate()} call.
 	 *
 	 * @param callback
 	 *            the container that will provide property values.
@@ -428,7 +426,7 @@ public class RemoteOperationShard extends AgentShardGeneral {
 			registeredProperties.put(prop, callback);
 		propertyContainers.put(callback, properties);
 		lf("PropertyContainer registered for properties: []", properties);
-		if(periodicSendUpdateTimer == null) {
+		if(!inSimulation && periodicSendUpdateTimer == null) {
 			if(updateFrequency < 0)
 				le("PropertyContainer registered but update-frequency is -1; cannot schedule periodic sendUpdate.");
 			else {

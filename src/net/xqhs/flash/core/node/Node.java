@@ -48,10 +48,7 @@ import net.xqhs.flash.core.util.OperationUtils.ControlOperation;
 import net.xqhs.flash.core.util.PlatformUtils;
 import net.xqhs.flash.remoteOperation.CentralMonitoringAndControlEntity;
 import net.xqhs.flash.core.DeploymentConfiguration;
-
-// Importuri JSON (depinzând de bibliotecile folosite în proiect)
 import org.json.simple.JSONArray;
-import org.json.simple.JSONObject;
 
 /**
  * A {@link Node} instance embodies the presence of the framework on a machine, although multiple {@link Node} instances
@@ -337,28 +334,21 @@ public class Node extends EntityCore<Node> {
 						AgentWave wave = (AgentWave) event;
 						li("Agent wave received at node: ", wave);
 
-						JsonObject msg = new Gson().fromJson(wave.getContent(), JsonObject.class);
+						JsonObject msg = wave.getContent() != null
+								? new Gson().fromJson(wave.getContent(), JsonObject.class)
+								: null;
 						if(msg != null)
 							parseReceivedMsg(msg);
 						else {
 							String targetName = wave.popDestinationElement();
-							Entity<?> targetEntity = entityOrder.stream().filter(e -> e.getName().equals(targetName))
+							Entity<?> targetEntity = entityOrder.stream().filter(e -> targetName != null && targetName.equals(e.getName()))
 									.findFirst().orElse(null);
 							if(targetEntity == null)
-								return ler(false, "Entity [] is not in the context of this node.", targetEntity);
+								return ler(false, "Entity [] is not in the context of this node.", targetName);
 							String operation = wave.popDestinationElement();
 							if(operation == null)
-								return ler(false, "Operation is null.", targetEntity);
-							switch(operation) {
-								case "standard-start":
-									targetEntity.start();
-									break;
-								case "standard-stop":
-									targetEntity.stop();
-									break;
-								default:
-									return ler(false, "Operation [] is unknown.", operation);
-							}
+								return ler(false, "Operation is null for [].", targetName);
+							return handleEntityOperation(targetEntity, operation);
 						}
 						break;
 					default:
@@ -410,6 +400,23 @@ public class Node extends EntityCore<Node> {
 						return;
 		activeMonitor.cancel();
 		stop();
+	}
+
+	/**
+	 * Dispatches a node-level operation targeting a registered entity.
+	 * Subclasses (such as {@code Simulation}) may override this to support domain-specific operations.
+	 */
+	protected boolean handleEntityOperation(Entity<?> targetEntity, String operation) {
+		switch(operation) {
+			case "standard-start":
+				targetEntity.start();
+				return true;
+			case "standard-stop":
+				targetEntity.stop();
+				return true;
+			default:
+				return ler(false, "Operation [] is unknown.", operation);
+		}
 	}
 
 	/**

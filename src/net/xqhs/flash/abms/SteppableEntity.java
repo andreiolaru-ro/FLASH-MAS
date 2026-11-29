@@ -10,4 +10,10 @@ public interface SteppableEntity extends Agent {
 	default boolean startSuspended() {
 		return start();
 	}
+
+	/**
+	 * Resets the entity to its initial state when a simulation run is restarted.
+	 */
+	default void reset() {
+	}
 }

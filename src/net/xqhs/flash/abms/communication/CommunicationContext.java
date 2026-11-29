@@ -76,4 +76,10 @@ public abstract class CommunicationContext extends SimulationContext.BaseContext
 	public <C extends Entity<Simulation>> EntityProxy<C> asContext() {
 		return (EntityProxy<C>) this;
 	}
+
+	@Override
+	public void reset() {
+		super.reset();
+		pendingWaveEvents.clear();
+	}
 }

@@ -84,12 +84,18 @@ public interface SimulationContext {
 		public String visualizeAsString() {
 			return null;
 		}
+
+
+		@Override
+		public void reset() {
+			pendingActions.clear();
+		}
 	}
 	
 	public interface ActionData {
 		String s();
 	}
-	
+
 	boolean addPendingAction(ActionRecord action);
 
 	void validateAndExecutePendingActions();
@@ -101,6 +107,11 @@ public interface SimulationContext {
 	void sendEvents(Entity<?> entity);
 
 	String visualizeAsString();
+
+	/**
+	 * Resets any transient per-run state (such as pending actions or queued events) before a simulation restart.
+	 */
+	default void reset() {}
 }
 
 
