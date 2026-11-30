@@ -13,6 +13,8 @@ package net.xqhs.flash.webSocket;
 
 import java.net.InetSocketAddress;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 
 import org.java_websocket.WebSocket;
 import org.java_websocket.client.WebSocketClient;
@@ -130,19 +132,28 @@ public class WebSocketServerEntity extends EntityCore<Pylon> {
 		}
 		
 		if(wave.containsKey(AgentWave.DESTINATION_ELEMENT)) {
-			// message in transit through the server, must be routed
-			String destination = wave.getFirstDestinationElement();
-			if(destination != null) {
-				WebSocket destinationWebSocket;
-				destinationWebSocket = entityToWebSocket.get(destination);
-				if(destinationWebSocket != null) {
-					destinationWebSocket.send(waveString);
-					lf("Sent to entity: []. ", wave);
-					return;
+			Set<WebSocket> destinationWebSockets = new HashSet<>();
+
+			for(String completeDestination : wave.getCompleteDestinations()) {
+				String[] destinationElements = AgentWave.pathToElements(completeDestination);
+
+				String agentName = destinationElements[0];
+				WebSocket destinationWebSocket = entityToWebSocket.get(agentName);
+
+				if(destinationWebSocket == null) {
+					le("Failed to find websocket for the entity [].", agentName);
+					continue;
 				}
-				le("Failed to find websocket for the entity [].", destination);
-				return;
+
+				destinationWebSockets.add(destinationWebSocket);
 			}
+
+			for(WebSocket destinationWebSocket : destinationWebSockets) {
+				destinationWebSocket.send(waveString);
+				lf("Sent to websocket client []: []. ", destinationWebSocket, wave);
+			}
+
+			return;
 		}
 		
 		String nodeName = wave.getFirstSource();

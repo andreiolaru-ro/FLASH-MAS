@@ -22,9 +22,9 @@ import net.xqhs.flash.core.DeploymentConfiguration;
 import net.xqhs.flash.core.agent.AgentWave;
 import net.xqhs.flash.core.shard.AgentShardDesignation;
 import net.xqhs.flash.core.support.DefaultPylonImplementation;
-import net.xqhs.flash.core.support.MessagingPylonProxy;
+import net.xqhs.flash.core.support.MulticastSupport;
 import net.xqhs.flash.core.support.Pylon;
-import net.xqhs.flash.core.support.WaveMessagingPylonProxy;
+import net.xqhs.flash.core.support.WaveMulticastMessagingPylonProxy;
 import net.xqhs.flash.core.support.WaveReceiver;
 import net.xqhs.flash.core.util.Dispatcher;
 import net.xqhs.flash.core.util.MultiTreeMap;
@@ -40,7 +40,7 @@ import net.xqhs.util.logging.LoggerClassic;
  * @author Florina Nastasoiu
  * @author Andrei Olaru
  */
-public class WebSocketPylon extends DefaultPylonImplementation {
+public class WebSocketPylon extends DefaultPylonImplementation implements MulticastSupport {
 	/**
 	 * The serial UID.
 	 */
@@ -77,7 +77,7 @@ public class WebSocketPylon extends DefaultPylonImplementation {
 	/**
 	 * The proxy to this pylon, to be referenced by any entities in the scope of this pylon.
 	 */
-	public MessagingPylonProxy				messagingProxy		= null;
+	public WaveMulticastMessagingPylonProxy				messagingProxy		= null;
 	/**
 	 * <code>true</code> if there is a Websocket server configured on the local node.
 	 */
@@ -117,14 +117,14 @@ public class WebSocketPylon extends DefaultPylonImplementation {
 	protected Integer						OUTBOUND			= null;
 	
 	/**
-	 * The constructor, with the mission of building the {@link MessagingPylonProxy}.
+	 * The constructor, with the mission of building the {@link WaveMulticastMessagingPylonProxy}.
 	 */
 	public WebSocketPylon() {
 		dispatcher = new Dispatcher<>(getLogger());
 		OUTBOUND = Integer.valueOf(dispatcher.addProcessor(this::sendMessage, true));
 		INBOUND = Integer.valueOf(dispatcher.addProcessor(this::receiveMessage));
 		
-		messagingProxy = new WaveMessagingPylonProxy() {
+		messagingProxy = new WaveMulticastMessagingPylonProxy() {
 			@Override
 			public boolean register(String entityName, WaveReceiver receiver) {
 				return registerEntity(entityName, receiver);
@@ -361,7 +361,7 @@ public class WebSocketPylon extends DefaultPylonImplementation {
 	 * @return an indication of success.
 	 */
 	protected boolean sendMessage(AgentWave wave) {
-		if(messageReceivers.containsKey(wave.getFirstDestinationElement())) {
+		if(!wave.isMulticast() && messageReceivers.containsKey(wave.getFirstDestinationElement())) {
 			messageReceivers.get(wave.getFirstDestinationElement()).receive(wave);
 			return true;
 		}
@@ -398,10 +398,18 @@ public class WebSocketPylon extends DefaultPylonImplementation {
 	 *            - the wave to process.
 	 */
 	protected void receiveMessage(AgentWave wave) {
-		String destination = wave.getFirstDestinationElement();
-		if(!messageReceivers.containsKey(destination) || messageReceivers.get(destination) == null)
-			le("Entity [] does not exist in the scope of this pylon.", destination);
-		else
-			messageReceivers.get(destination).receive(wave);
+		int destinationCount = wave.getCompleteDestinations().size();
+
+		for(int i = 0; i < destinationCount; i++) {
+			String agentName = wave.getFirstDestinationElement();
+			WaveReceiver receiver = messageReceivers.get(agentName);
+			
+			if(receiver != null) {
+				receiver.receive(wave);
+			}
+
+			wave.rotateDestinations(1);
+		}
+
 	}
 }
