@@ -16,7 +16,7 @@ FLASH-MAS contributors:
    * Andrei Olaru <cs@andreiolaru.ro>
 * WebSocket support
    * Florina Năstasoiu <florina.nastasoiu@gmail.com>
-   * Victor Caproiu
+   * Victor Caproiu <victoralice2002@gmail.com>
    * past modeling and implementations:
       * Vlad Tălmaciu <vlad.talmaciu@gmail.com>
       * Cosmin Mihai <yonutix.mc@gmail.com>
@@ -24,26 +24,26 @@ FLASH-MAS contributors:
    * Florina Năstasoiu <florina.nastasoiu@gmail.com>
    * Andrei Mihu <andreimihu280997@gmail.com>
    * Florin Mihalache <florin.razvan.mihalache@gmail.com>
-   * Ștefan-Octavian Sterea
-   * Robert Osnaga
+   * Ștefan-Octavian Sterea <stefan.sterea@stud.acs.upb.ro>
+   * Robert Osnaga <robert.osnaga@stud.acs.upb.ro>
 * Logging and EasyLog
-   * Tudor Ciot
+   * Tudor Ciot <tudorciot@gmail.com>
 * ML model support
    * Daniel Liurcă
-   * Valentin Mignot
-   * Alexandru Sorici
-   * Mihai Nan
+   * Valentin Mignot <valentin.mignot@etu.univ-nantes.fr>
+   * Alexandru Sorici <alex.sorici@gmail.com>
+   * Mihai Nan <mihai.nan.cti@gmail.com>
    * David-Traian Iancu
    * Federated Learning experiments
-      * Marius Preda
+      * Marius Preda <mariuspreda10@gmail.com>
       * Dragoș Anghel
-      * Andrei Șerban
+      * Andrei Șerban <andreiserban1608@gmail.com>
 * Agent mobility
-   * Maria-Claudia Buiac
+   * Maria-Claudia Buiac <mariabuiac1@gmail.com>
 * Distributed support infrastructure
-   * Monica Pricope -- WS-Regions support infrastructure
-   * Gabriel Voicu -- HTTP-based support infrastructure
-   * Mihai Stoica -- hybrid interaction interoperability
+   * Monica Pricope <pricopemonica12@yahoo.com> -- WS-Regions support infrastructure
+   * Gabriel Voicu <gabriel.voicu1998@gmail.com> -- HTTP-based support infrastructure
+   * Mihai Stoica <mihai.stoica2205@gmail.com> -- hybrid interaction interoperability
 * Android development (currently a separate project)
    * Daniel Berbece <daniel.berbece97@gmail.com>
 * MPI and synchronous communication
@@ -53,23 +53,23 @@ FLASH-MAS contributors:
 * ROS-based communication
    * Laura Cucu <laurat.cucu@gmail.com>
 * Entity-Operation model
-   * Gabriel Nicolae
+   * Gabriel Nicolae <nicolae.gabriel29@yahoo.com>
 * S-CLAIM parser and interpreter
    * Marius-Tudor Benea <tudorbenea@gmail.com>
 * Agent-based modeling and simulation (ABMS)
-   * Ionuț Hodoroagă
+   * Ionuț Hodoroagă <ionut.hodoroaga20@gmail.com>
 * Open system
-   * Viorel Baciu
+   * Viorel Baciu <baciu_viorel94@yahoo.com>
 * Deployment configuration and testing
-   * Alexandra Mincă -- CLI configuration issues and convergence with XML configuration
+   * Alexandra Mincă <alexandraminca30@gmail.com> -- CLI configuration issues and convergence with XML configuration
    * Cătălina Drăghici -- CLI configuration tree navigation controls
-   * Crina Bunescu -- testing
-   * Alexandru Lazăr -- empty entity names
-   * Patrick Burdun -- CLI configuration
-   * Raluca Ichim -- testing
+   * Crina Bunescu <crinamiruna2006@gmail.com> -- testing
+   * Alexandru Lazăr <alexandru.lazar1008@stud.acs.upb.ro> -- empty entity names
+   * Patrick Burdun <patrickandreiburdun@gmail.com> -- CLI configuration
+   * Raluca Ichim <raluca.ich7@gmail.com> -- testing
 * Automated testing, examples and documentation publishing
-   * Mario Verșehora
-   * Marius Drăgan
+   * Mario Verșehora <marioalbert_o@yahoo.com>
+   * Marius Drăgan <marius.dragan1144@gmail.com>
 
 This project is based on [tATAmI](https://github.com/tATAmI-Project "tATAmI repository collection"), which was developed over the years by a team consisting of:
 
