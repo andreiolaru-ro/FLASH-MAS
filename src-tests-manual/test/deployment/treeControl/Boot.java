@@ -14,8 +14,8 @@ public class Boot {
 	/**
 	 * This directory.
 	 */
-	static String THIS_DIRECTORY = PlatformUtils.buildFilePath(SourceFileDirectory.SRC_TESTS_MANUAL,
-			test.empties.Boot.class) + "/";
+	static String THIS_DIRECTORY = PlatformUtils.buildDirPath(SourceFileDirectory.SRC_TESTS_MANUAL,
+			test.empties.Boot.class);
 	
 	/**
 	 * Main method.

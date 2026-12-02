@@ -16,8 +16,8 @@ public class BootExample {
 	/**
 	 * This directory.
 	 */
-	static String THIS_DIRECTORY = PlatformUtils.buildFilePath(SourceFileDirectory.SRC_EXAMPLES,
-			BootExample.class) + "/";
+	static String THIS_DIRECTORY = PlatformUtils.buildDirPath(SourceFileDirectory.SRC_EXAMPLES,
+			BootExample.class);
 	
 	@SuppressWarnings("javadoc")
 	static int	bitcounter				= 0;

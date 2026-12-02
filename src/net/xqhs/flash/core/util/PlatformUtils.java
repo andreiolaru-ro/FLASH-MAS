@@ -69,6 +69,14 @@ public class PlatformUtils {
 	 */
 	public static final long	DEFAULT_SPACE_BETWEEN_TRIES	= 1000;
 	/**
+	 * The separator used between the elements of a path.
+	 */
+	public static final String	PATH_SEPARATOR				= "/";
+	/**
+	 * The path element that designates the parent directory.
+	 */
+	public static final String	PATH_PARENT					= "..";
+	/**
 	 * The default number of tries in {@link #tryFor}.
 	 */
 	public static final int		DEFAULT_NUMBER_OF_TRIES		= 10;
@@ -307,7 +315,7 @@ public class PlatformUtils {
 	 * @return the corresponding relative path.
 	 */
 	public static String packageToPath(String packageName) {
-		return packageName.replace('.', '/');
+		return packageName.replace(".", PATH_SEPARATOR);
 	}
 
 	/**
@@ -326,9 +334,9 @@ public class PlatformUtils {
 	public static String buildFilePath(SourceFileDirectory directory, Package pkg, String... elements) {
 		StringBuilder path = new StringBuilder(directory.s());
 		if(pkg != null)
-			path.append("/").append(packageToPath(pkg.getName()));
+			path.append(PATH_SEPARATOR).append(packageToPath(pkg.getName()));
 		for(String element : elements)
-			path.append("/").append(element);
+			path.append(PATH_SEPARATOR).append(element);
 		return path.toString();
 	}
 
@@ -346,5 +354,36 @@ public class PlatformUtils {
 	 */
 	public static String buildFilePath(SourceFileDirectory directory, Class<?> clazz, String... elements) {
 		return buildFilePath(directory, clazz != null ? clazz.getPackage() : null, elements);
+	}
+	/**
+	 * Builds a directory path, by calling {@link #buildFilePath(SourceFileDirectory, Package, String...)} and adding a
+	 * {@link #PATH_SEPARATOR} at the end.
+	 *
+	 * @param directory
+	 *            -- the source directory.
+	 * @param pkg
+	 *            -- the package; if <code>null</code>, it is not added.
+	 * @param elements
+	 *            -- the rest of the path (e.g. sub-directories).
+	 * @return the path, ending with {@link #PATH_SEPARATOR}.
+	 */
+	public static String buildDirPath(SourceFileDirectory directory, Package pkg, String... elements) {
+		return buildFilePath(directory, pkg, elements) + PATH_SEPARATOR;
+	}
+
+	/**
+	 * Builds a directory path, by calling {@link #buildFilePath(SourceFileDirectory, Class, String...)} and adding a
+	 * {@link #PATH_SEPARATOR} at the end.
+	 *
+	 * @param directory
+	 *            -- the source directory.
+	 * @param clazz
+	 *            -- the class whose package is used; if <code>null</code>, it is not added.
+	 * @param elements
+	 *            -- the rest of the path (e.g. sub-directories).
+	 * @return the path, ending with {@link #PATH_SEPARATOR}.
+	 */
+	public static String buildDirPath(SourceFileDirectory directory, Class<?> clazz, String... elements) {
+		return buildFilePath(directory, clazz, elements) + PATH_SEPARATOR;
 	}
 }

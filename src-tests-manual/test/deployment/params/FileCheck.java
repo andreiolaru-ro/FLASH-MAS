@@ -15,8 +15,8 @@ Expected output for each run: "Deployment file load failed."
 */
 public class FileCheck {
 
-	static final String THIS_DIRECTORY = PlatformUtils.buildFilePath(SourceFileDirectory.SRC_TESTS_MANUAL,
-			FileCheck.class, "..") + "/";
+	static final String THIS_DIRECTORY = PlatformUtils.buildDirPath(SourceFileDirectory.SRC_TESTS_MANUAL,
+			FileCheck.class, PlatformUtils.PATH_PARENT);
 	public static void main(String[] args) {
 		// scenario 1: deployment file exists but content is malformed XML
 		FlashBoot.main(new String[] { THIS_DIRECTORY + "invalid-deployment.xml" });
