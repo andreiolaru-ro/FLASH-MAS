@@ -812,13 +812,9 @@ public class DeploymentConfiguration extends MultiTreeMap {
 			context.push(baseContext);
 		// the lookahead may store the next token, parsed elsewhere
 		String lookahead = null;
-		Deque<String> pending = new LinkedList<>();
-		Map<String, List<String>> templates = new HashMap<>();
-		while(!pending.isEmpty() || lookahead != null || args.hasNext()) {
+		while(lookahead != null || args.hasNext()) {
 			// log.lf(context.toString());
 			String a;
-			if(!pending.isEmpty()) {
-				a = pending.poll();}
 			if(lookahead != null) {
 				a = lookahead;
 				lookahead = null;
@@ -880,15 +876,17 @@ public class DeploymentConfiguration extends MultiTreeMap {
 					content.add(arg);
 					arg = args.next();
 				}
-				templates.put(name, content);
+				rootTree.getSingleTree("template", true).addOneValue(name, String.join(" ", content));
 				continue;
 			}
 
 			if(a.equals(SET))
 			{
 				String name = args.next();
-				List<String> content = templates.get(name);
-				List<String> remaining = new ArrayList<>(content);
+				String stored = rootTree.getSingleTree("template", true).getFirstValue(name);
+				List<String> remaining = new ArrayList<>();
+				for(String tok : stored.split(" "))
+					remaining.add(tok);
 				while(args.hasNext())
 					remaining.add(args.next());
 				args = remaining.iterator();

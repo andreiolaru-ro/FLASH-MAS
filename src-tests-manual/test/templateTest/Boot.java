@@ -8,10 +8,10 @@ public class Boot
     {
         String args = "";
         args += " -package testing -loader agent:composite";
-        args += " -template msg [ -shard messaging ]";
+        args += " -template msg [ -shard messaging -shard EchoTesting ]";
         args += " -node node1";
-        args += " -agent composite:AgentA -set msg -shard PingTest otherAgent:AgentB -shard EchoTesting";
-        args += " -agent composite:AgentB -set msg -shard PingBackTest -shard EchoTesting";
+        args += " -agent composite:AgentA -set msg -shard PingTest otherAgent:AgentB";
+        args += " -agent composite:AgentB -set msg -shard PingBackTest";
         FlashBoot.main(args.split(" "));
     }
 }
