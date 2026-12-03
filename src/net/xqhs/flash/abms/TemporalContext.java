@@ -111,14 +111,18 @@ public class TemporalContext extends SimulationContext.BaseContext
 
     @Override
     public void sendEvents(Entity<?> entity) {
-        List<ScheduledTask> dueTasks = new ArrayList<>();
+        List<ScheduledTask> dueTasks = null;
         synchronized (this) {
+            if (tasks.isEmpty())
+                return;
             List<ScheduledTask> entityTasks = tasks.get(entity.asContext());
             if (entityTasks == null)
                 return;
             for (Iterator<ScheduledTask> it = entityTasks.iterator(); it.hasNext();) {
                 ScheduledTask task = it.next();
                 if (task.time <= currentStep) {
+                    if (dueTasks == null)
+                        dueTasks = new ArrayList<>();
                     dueTasks.add(task);
                     it.remove();
                 }
@@ -126,6 +130,8 @@ public class TemporalContext extends SimulationContext.BaseContext
             if (entityTasks.isEmpty())
                 tasks.remove(entity.asContext());
         }
+        if (dueTasks == null)
+            return;
         // delivered outside the lock, since the entity may create new tasks while processing the event
         for (ScheduledTask task : dueTasks)
             task.target.postAgentEvent(task.event);

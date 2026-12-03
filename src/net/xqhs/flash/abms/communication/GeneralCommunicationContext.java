@@ -1,8 +1,5 @@
 package net.xqhs.flash.abms.communication;
 
-import java.util.Optional;
-
-import net.xqhs.flash.core.Entity;
 import net.xqhs.flash.core.agent.AgentWave;
 import net.xqhs.flash.core.util.MultiValueMap;
 
@@ -16,8 +13,7 @@ public class GeneralCommunicationContext extends CommunicationContext {
 	@Override
 	public boolean send(AgentWave wave) {
 		String to = wave.getFirstDestinationElement();
-		if(to == null || !simulation.getSimulationObjects().stream().filter(e -> to.equals(e.getName())).findFirst()
-				.isPresent())
+		if(to == null || simulation == null || simulation.getSimulationObjectByName(to) == null)
 			return ler(false, "Target empty or not found in wave", wave);
 		return addPendingAction(new ActionRecord(null,
 				new MultiValueMap().add(BaseActionData.ACTION.s(), CommunicationActionData.SEND_ACTION.s())
@@ -33,9 +29,7 @@ public class GeneralCommunicationContext extends CommunicationContext {
 				lw("Empty target in wave", wave);
 				continue;
 			}
-			Optional<Entity<?>> target = simulation.getSimulationObjects().stream().filter(e -> to.equals(e.getName()))
-					.findFirst();
-			if(target.isPresent())
+			if(simulation != null && simulation.getSimulationObjectByName(to) != null)
 				deliverToEntity(to, wave);
 			else
 				lw("Message target disappeared", to);

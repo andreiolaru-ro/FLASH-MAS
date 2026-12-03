@@ -205,10 +205,8 @@ public class EnvironmentLinkShard extends AgentShardCore {
     protected EntityProxy<?> findByName(String entityName) {
         if (entityName == null || simulation == null)
             return null;
-        for (Entity<?> entity : simulation.getSimulationObjects())
-            if (entityName.equals(entity.asContext().getEntityName()))
-                return entity.asContext();
-        return null;
+        Entity<?> entity = simulation.getSimulationObjectByName(entityName);
+        return entity != null ? entity.asContext() : null;
     }
 
     @SuppressWarnings("unchecked")

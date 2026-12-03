@@ -1,8 +1,11 @@
 package net.xqhs.flash.abms;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.stream.Collectors;
@@ -17,10 +20,12 @@ import net.xqhs.flash.core.util.MultiTreeMap;
 public class Simulation extends Node implements EntityProxy<Simulation> {
 	// protected Topology<P> topology;
 
-	protected Set<SimulationContext>	simulationContexts	= new LinkedHashSet<>();
-	protected Set<Entity<?>>			simulationObjects	= new LinkedHashSet<>();
+	protected Set<SimulationContext>	simulationContexts		= new LinkedHashSet<>();
+	protected Set<Entity<?>>			simulationObjects		= new LinkedHashSet<>();
+	protected Map<String, Entity<?>>	simulationObjectsByName	= new HashMap<>();
+	protected List<Entity<?>>			simulationObjectsSnapshot = null;
 	/** Simulation objects deregistered since the last {@link #clearDeregistered()}, usually none or a few. */
-	protected Set<Entity<?>>			deregistered		= new HashSet<>();
+	protected Set<Entity<?>>			deregistered			= new HashSet<>();
 	protected SimulationExecutor		executor;
 
 	// Multi-run support: each run constructs a fresh Simulation, which registers itself
@@ -34,11 +39,15 @@ public class Simulation extends Node implements EntityProxy<Simulation> {
 		if(entity instanceof SimulationContext)
 			simulationContexts.add((SimulationContext) entity);
 		else if(entity instanceof Agent) {
-			simulationObjects.add(entity);
+			if(simulationObjects.add(entity))
+				simulationObjectsSnapshot = null;
+			if(entity.getName() != null)
+				simulationObjectsByName.put(entity.getName(), entity);
 			if(!deregistered.isEmpty())
 				deregistered.remove(entity);
 		}
 	}
+
 	
 	public void registerExecutor(SimulationExecutor _executor) {
 		this.executor = _executor;
@@ -53,6 +62,16 @@ public class Simulation extends Node implements EntityProxy<Simulation> {
 		return simulationObjects;
 	}
 
+	public List<Entity<?>> getSimulationObjectsSnapshot() {
+		if(simulationObjectsSnapshot == null)
+			simulationObjectsSnapshot = new ArrayList<>(simulationObjects);
+		return simulationObjectsSnapshot;
+	}
+
+	public Entity<?> getSimulationObjectByName(String entityName) {
+		return entityName == null ? null : simulationObjectsByName.get(entityName);
+	}
+
 	public PylonProxy getSimulationPylonProxy() {
 		return nodePylonProxy;
 	}
@@ -63,17 +82,18 @@ public class Simulation extends Node implements EntityProxy<Simulation> {
 	}
 
 	public void deregisterEntity(Entity<?> entity) {
-		if(simulationObjects.remove(entity))
+		if(simulationObjects.remove(entity)) {
 			deregistered.add(entity);
+			if(entity.getName() != null)
+				simulationObjectsByName.remove(entity.getName(), entity);
+			simulationObjectsSnapshot = null;
+		}
 	}
 
 	public void deregisterEntity(EntityProxy<?> proxy) {
-		simulationObjects.removeIf(entity -> {
-			boolean match = entity == proxy || entity.asContext() == proxy;
-			if(match)
-				deregistered.add(entity);
-			return match;
-		});
+		for(Entity<?> entity : new ArrayList<>(simulationObjects))
+			if(entity == proxy || entity.asContext() == proxy)
+				deregisterEntity(entity);
 	}
 	
 	@Override

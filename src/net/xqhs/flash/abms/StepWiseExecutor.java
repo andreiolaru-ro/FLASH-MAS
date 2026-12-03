@@ -7,7 +7,6 @@ import net.xqhs.flash.core.Entity.EntityProxy;
 import net.xqhs.flash.core.EntityCore;
 import net.xqhs.flash.core.util.MultiTreeMap;
 
-import java.util.ArrayList;
 import java.util.List;
 
 public class StepWiseExecutor extends EntityCore<Simulation>
@@ -61,7 +60,7 @@ public class StepWiseExecutor extends EntityCore<Simulation>
 
         // TODO send suspend signal to non-step agents
 
-        for (Entity<?> entity : new ArrayList<>(simulation.getSimulationObjects()))
+        for (Entity<?> entity : simulation.getSimulationObjectsSnapshot())
             if (entity instanceof SteppableEntity && !entity.isRunning())
                 ((SteppableEntity) entity).startSuspended();
 
@@ -84,8 +83,7 @@ public class StepWiseExecutor extends EntityCore<Simulation>
     protected void runStep(long step) {
         li("Step []", Long.valueOf(step));
         ScenarioTrace.setStep(step);
-        // Iterate over a copy to avoid ConcurrentModificationException when entities deregister during the step.
-        List<Entity<?>> snapshot = new ArrayList<>(simulation.getSimulationObjects());
+        List<Entity<?>> snapshot = simulation.getSimulationObjectsSnapshot();
         simulation.clearDeregistered();
         for (Entity<?> entity : snapshot) {
             // Check if entity is still registered before sending events

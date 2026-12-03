@@ -64,15 +64,13 @@ public abstract class CommunicationContext extends SimulationContext.BaseContext
 	protected EntityProxy<?> findByName(String entityName) {
 		if (entityName == null || simulation == null)
 			return null;
-		for (Entity<?> entity : simulation.getSimulationObjects())
-			if (entityName.equals(entity.getName()))
-				return entity.asContext();
-		return null;
+		Entity<?> entity = simulation.getSimulationObjectByName(entityName);
+		return entity != null ? entity.asContext() : null;
 	}
 
 	@Override
 	public void sendEvents(Entity<?> entity) {
-		if (entity == null)
+		if (pendingWaveEvents.isEmpty() || entity == null)
 			return;
 		String recipientKey = entity.getName();
 		if (recipientKey == null && entity instanceof EntityProxy<?>)
