@@ -12,7 +12,7 @@ public class ALog {
     protected static final UnitComponent DefaultLogger = new UnitComponent("agr-log");
 	protected static final Map<LogAggregate, Map<String, MessageSummary>>	logs			= new HashMap<>();
 
-    public static void li(Logger logger, LogAggregate log,  Entity<?> entity, String msg, Object... args) {
+    public static void li(LogAggregate log, Entity<?> entity, Logger logger, String msg, Object... args) {
         if (log == null) return;
         Map<String, MessageSummary> logMap = logs.computeIfAbsent(log, k -> new HashMap<>());
         MessageSummary summary = logMap.computeIfAbsent(msg, k -> new MessageSummary(msg, args.length));

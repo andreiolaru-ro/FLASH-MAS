@@ -203,7 +203,7 @@ public class Node extends EntityCore<Node> {
 		if(!registeredEntities.containsKey(entityType))
 			registeredEntities.put(entityType, new LinkedList<>());
 		registeredEntities.get(entityType).add(entity);
-		ALog.li(getLogger(), Category.SETUP, entity, "registered entity");
+		ALog.li(Category.SETUP, entity, getLogger(), "registered entity");
 		// find if entity is a messaging pylon that can be used by the Node
 		if(nodePylonProxy == null)
 			try {
@@ -233,9 +233,9 @@ public class Node extends EntityCore<Node> {
 	protected void startAndRegister(List<Entity<?>> entities, boolean isNodeStart) {
 		for(Entity<?> entity : entities) {
 			if(entity.start())
-				ALog.li(getLogger(), Category.LIFECYCLE, entity, "entity started");
+				ALog.li(Category.LIFECYCLE, entity, getLogger(), "entity started");
 			else
-				ALog.li(getLogger(), Category.ERRORS, entity, "entity failed to start");
+				ALog.li(Category.ERRORS, entity, getLogger(), "entity failed to start");
 		}
 		
 		if(isNodeStart) {
@@ -284,9 +284,9 @@ public class Node extends EntityCore<Node> {
 		for(Entity<?> entity : reversed) {
 			if(entity.isRunning()) {
 				if(entity.stop())
-					ALog.li(getLogger(), Category.LIFECYCLE, entity, "entity stopped");
+					ALog.li(Category.LIFECYCLE, entity, getLogger(), "entity stopped");
 				else
-					ALog.li(getLogger(), Category.ERRORS, entity, "entity failed to stop");
+					ALog.li(Category.ERRORS, entity, getLogger(), "entity failed to stop");
 			}
 		}
 		sendStatusUpdate();
