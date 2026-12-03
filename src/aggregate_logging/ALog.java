@@ -28,6 +28,10 @@ public class ALog {
         }
     }
 
+    public static void li(Entity<?> entity, Logger logger, String msg, Object... args) {
+        li(DefaultAggregate.INFO, entity, logger, msg, args);
+    }
+
     public static void printLog(Logger logger, LogAggregate log) {
         if (log == null)
             return;
