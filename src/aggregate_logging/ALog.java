@@ -13,14 +13,18 @@ public class ALog {
 	protected static final Map<LogAggregate, Map<String, MessageSummary>>	logs			= new HashMap<>();
 
     public static void li(LogAggregate log, Entity<?> entity, Logger logger, String msg, Object... args) {
-        if (log == null) return;
-        Map<String, MessageSummary> logMap = logs.computeIfAbsent(log, k -> new HashMap<>());
-        MessageSummary summary = logMap.computeIfAbsent(msg, k -> new MessageSummary(msg, args.length));
-        summary.register(entity, args);
+        if (msg == null)
+            return;
+        Object[] values = args != null ? args : new Object[0];
+        if (log != null) {
+            Map<String, MessageSummary> logMap = logs.computeIfAbsent(log, k -> new HashMap<>());
+            MessageSummary summary = logMap.computeIfAbsent(msg, k -> new MessageSummary(msg, values.length));
+            summary.register(entity, values);
+        }
 		if(NORMAL_OUTPUT) {
             Logger out = logger != null ? logger : DefaultLogger;
 			out.li("[] " + msg, entity != null ? entity.getName() != null ? entity.getName() : entity.toString() : "<null>",
-					args);
+					values);
         }
     }
 

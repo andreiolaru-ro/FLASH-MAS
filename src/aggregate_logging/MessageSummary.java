@@ -25,7 +25,7 @@ public class MessageSummary {
         // Safely iterate to prevent IndexOutOfBoundsException if subsequent calls pass more arguments
         int fieldsToProcess = Math.min(args.length, uniqueFields.size());
         for (int i = 0; i < fieldsToProcess; i++)
-            uniqueFields.get(i).add(args[i].toString());
+            uniqueFields.get(i).add(String.valueOf(args[i]));
         callCount++;
     }
 
