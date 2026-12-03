@@ -84,13 +84,14 @@ public class StepWiseExecutor extends EntityCore<Simulation>
         li("Step []", Long.valueOf(step));
         ScenarioTrace.setStep(step);
         List<Entity<?>> snapshot = simulation.getSimulationObjectsSnapshot();
+        SimulationContext[] contexts = simulation.getSimulationContexts().toArray(new SimulationContext[0]);
         simulation.clearDeregistered();
         for (Entity<?> entity : snapshot) {
             // Check if entity is still registered before sending events
             if (simulation.isDeregistered(entity))
                 continue;
             // Push pending events to the entity from all contexts
-            for (SimulationContext context : simulation.getSimulationContexts()) {
+            for (SimulationContext context : contexts) {
                 context.sendEvents(entity);
                 // If the entity deregistered during event processing, stop
                 if (simulation.isDeregistered(entity))
@@ -103,7 +104,7 @@ public class StepWiseExecutor extends EntityCore<Simulation>
                 ((SteppableEntity) entity).step();
         }
         // All entities have been stepped, now update the simulation contexts
-        for (SimulationContext context : simulation.getSimulationContexts())
+        for (SimulationContext context : contexts)
             context.validateAndExecutePendingActions();
         simulation.stepCompleted();
     }
