@@ -5,6 +5,7 @@ import java.util.Map;
 
 import net.xqhs.flash.core.Entity;
 import net.xqhs.util.logging.Logger;
+import net.xqhs.util.logging.Logger.Level;
 import net.xqhs.util.logging.UnitComponent;
 
 public class ALog {
@@ -13,6 +14,10 @@ public class ALog {
 	protected static final Map<LogAggregate, Map<String, MessageSummary>>	logs			= new HashMap<>();
 
     public static void li(LogAggregate log, Entity<?> entity, Logger logger, String msg, Object... args) {
+        log(Level.INFO, log, entity, logger, msg, args);
+    }
+
+    protected static void log(Level level, LogAggregate log, Entity<?> entity, Logger logger, String msg, Object... args) {
         if (msg == null)
             return;
         Object[] values = args != null ? args : new Object[0];
@@ -23,13 +28,26 @@ public class ALog {
         }
 		if(NORMAL_OUTPUT) {
             Logger out = logger != null ? logger : DefaultLogger;
-			out.li("[] " + msg, entity != null ? entity.getName() != null ? entity.getName() : entity.toString() : "<null>",
-					values);
+            String name = entity != null ? entity.getName() != null ? entity.getName() : entity.toString() : "<null>";
+            if (level == Level.ERROR)
+                out.le("[] " + msg, name, values);
+            else if (level == Level.WARN)
+                out.lw("[] " + msg, name, values);
+            else
+                out.li("[] " + msg, name, values);
         }
     }
 
     public static void li(Entity<?> entity, Logger logger, String msg, Object... args) {
-        li(DefaultAggregate.INFO, entity, logger, msg, args);
+        log(Level.INFO, DefaultAggregate.INFO, entity, logger, msg, args);
+    }
+
+    public static void lw(Entity<?> entity, Logger logger, String msg, Object... args) {
+        log(Level.WARN, DefaultAggregate.WARNING, entity, logger, msg, args);
+    }
+
+    public static void le(Entity<?> entity, Logger logger, String msg, Object... args) {
+        log(Level.ERROR, DefaultAggregate.ERROR, entity, logger, msg, args);
     }
 
     public static void printLog(Logger logger, LogAggregate log) {
