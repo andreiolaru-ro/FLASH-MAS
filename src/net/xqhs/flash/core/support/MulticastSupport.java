@@ -1,6 +1,6 @@
 package net.xqhs.flash.core.support;
 
 /** Marker interface **/
-public class MulticastSupport {
+public interface MulticastSupport {
 	// this is a marker interface.
 }
