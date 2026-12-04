@@ -42,12 +42,12 @@ public class PingPongMulticastTest {
     @Test
     public void testMulticastWithFourAgents() throws Exception {
         String configuration = "-package testing -node main keep:-1"
-                + " -agent AgentA classpath:PingPongAgentMulticast"
+                + " -agent AgentA classpath:AgentPingPongMulticast"
                 + " sendTo:AgentB sendTo:AgentC sendTo:AgentD ping-number:2"
-                + " -agent AgentB classpath:PingPongAgentMulticast"
+                + " -agent AgentB classpath:AgentPingPongMulticast"
                 + " sendTo:AgentA sendTo:AgentC sendTo:AgentD ping-number:2"
-                + " -agent AgentC classpath:PingPongAgent"
-                + " -agent AgentD classpath:PingPongAgent";
+                + " -agent AgentC classpath:AgentPingPong"
+                + " -agent AgentD classpath:AgentPingPong";
 
         List<Node> nodes = Deployment.get()
                 .loadDeployment(Arrays.asList(configuration.split(" ")));

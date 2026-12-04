@@ -5,7 +5,7 @@ import net.xqhs.flash.core.agent.AgentWave;
 /**
  * PingPong agent that sends one wave to multiple agents.
  */
-public class PingPongAgentMulticast extends PingPongAgent {
+public class AgentPingPongMulticast extends AgentPingPong {
 
     /**
      * Sends a ping wave to all configured destinations.

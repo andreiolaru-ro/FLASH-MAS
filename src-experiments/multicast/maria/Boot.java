@@ -14,11 +14,11 @@ public class Boot {
         testArgs += " -package testing";
         testArgs += " -node main";
 
-        testArgs += " -agent AgentA classpath:PingPongAgentMulticast sendTo:AgentB sendTo:AgentC sendTo:AgentD";
-        testArgs += " -agent AgentB classpath:PingPongAgentMulticast sendTo:AgentA sendTo:AgentC sendTo:AgentD";
+        testArgs += " -agent AgentA classpath:AgentPingPongMulticast sendTo:AgentB sendTo:AgentC sendTo:AgentD";
+        testArgs += " -agent AgentB classpath:AgentPingPongMulticast sendTo:AgentA sendTo:AgentC sendTo:AgentD";
 
-        testArgs += " -agent AgentC classpath:PingPongAgent";
-        testArgs += " -agent AgentD classpath:PingPongAgent";
+        testArgs += " -agent AgentC classpath:AgentPingPong";
+        testArgs += " -agent AgentD classpath:AgentPingPong";
 
         FlashBoot.main(testArgs.split(" "));
     }
