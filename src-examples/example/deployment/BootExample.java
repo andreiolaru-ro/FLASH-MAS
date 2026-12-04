@@ -1,114 +1,114 @@
 package example.deployment;
 
-import net.xqhs.flash.FlashBoot;
 import net.xqhs.flash.core.DeploymentConfiguration.SourceFileDirectory;
+import net.xqhs.flash.core.util.ManualTest;
 import net.xqhs.flash.core.util.PlatformUtils;
+import net.xqhs.flash.core.util.TestCase;
 
 /**
  * Use this class to start some example configurations.
  * <p>
  * Some of them are just examples of how to specify a configuration and don't actually do anything.
- * 
+ *
  * @author Andrei Olaru
  */
-public class BootExample {
-	
+public class BootExample extends ManualTest {
+
 	/**
 	 * This directory.
 	 */
 	static String THIS_DIRECTORY = PlatformUtils.buildDirPath(SourceFileDirectory.SRC_EXAMPLES,
 			BootExample.class);
-	
-	@SuppressWarnings("javadoc")
-	static int	bitcounter				= 0;
+
 	/**
 	 * Include the sending agent in version0 scenario.
 	 */
-	static int	DEFINE_AGENT_A			= 1 << bitcounter++;
+	static final int	AGENT_A				= 1 << 0;
 	/**
 	 * Include the receiving agent in version0 scenario.
 	 */
-	static int	DEFINE_AGENT_B			= 1 << bitcounter++;
+	static final int	AGENT_B				= 1 << 1;
 	/**
 	 * Include a local pylon definition in version0 scenario.
 	 */
-	static int	DEFINE_LOCAL_PYLON		= 1 << bitcounter++;
+	static final int	LOCAL_PYLON			= 1 << 2;
 	/**
-	 * Include a local pylon definition in version0 scenario.
+	 * Include a websocket pylon definition in version0 scenario.
 	 */
-	static int	DEFINE_WEBSOCKET_PYLON	= 1 << bitcounter++;
+	static final int	WEBSOCKET_PYLON		= 1 << 3;
 	/**
 	 * Include the node definition in version0 scenario.
 	 */
-	static int	DEFINE_NODE				= 1 << bitcounter++;
-	
+	static final int	NODE				= 1 << 4;
+
+	/**
+	 * A customizable configuration of a simple scenario, with several variants.
+	 */
+	@TestCase(name = "auto", mask = AGENT_A | AGENT_B, isDefault = true,
+			description = "just the agents, the node and the pylon will be automatically added")
+	@TestCase(name = "localPylon", mask = AGENT_A | AGENT_B | LOCAL_PYLON,
+			description = "the node will be automatically added")
+	@TestCase(name = "websocketPylon", mask = AGENT_A | AGENT_B | WEBSOCKET_PYLON,
+			description = "the node will be automatically added")
+	@TestCase(name = "node", mask = AGENT_A | AGENT_B | NODE, description = "the pylon will be automatically added")
+	@TestCase(name = "explicit", mask = AGENT_A | AGENT_B | NODE | LOCAL_PYLON,
+			description = "everything is explicitly defined in the scenario")
+	void version0() {
+		aif(AGENT_A | AGENT_B, "-package testing");
+		aif(NODE, "-node node1");
+		aif(LOCAL_PYLON, "-pylon local:main");
+		aif(WEBSOCKET_PYLON, "-pylon webSocket:ws serverPort:8886");
+		aif(AGENT_A, "-agent PingPong:AgentA sendTo:AgentB");
+		aif(AGENT_B, "-agent PingPong:AgentB");
+	}
+
+	/**
+	 * Equivalent to the "auto" test case, from an XML file.
+	 */
+	@TestCase(description = "equivalent to auto, from XML")
+	void simpleXML() {
+		a(THIS_DIRECTORY + "simpleDeployment.xml");
+	}
+
+	@SuppressWarnings("javadoc")
+	@TestCase(description = "complex deployment, from XML")
+	void complexXML() {
+		a(THIS_DIRECTORY + "complexDeployment.xml");
+	}
+
+	@SuppressWarnings("javadoc")
+	@TestCase(description = "complex deployment with automatic node, from XML")
+	void complexAutonodeXML() {
+		a(THIS_DIRECTORY + "complexDeployment-autonode.xml");
+	}
+
+	/**
+	 * A configuration which is entirely specified via CLI arguments, with three nodes.
+	 */
+	@TestCase(description = "three nodes, everything specified via CLI")
+	void version1() {
+		a("-package example.simplePingPong");
+		a("-loader agent:composite");
+		a("-pylon webSocket:ws connectTo:ws://localhost:8886");
+		a("-node A");
+		a("-pylon webSocket:wsMain serverPort:8886");
+		a("-agent PingPong:agentA1 sendTo:agentA2 sendTo:agentB2 sendTo:agentC2");
+		a("-agent PingPong:agentA2");
+		a("-node B");
+		a("-agent PingPong:agentB1 sendTo:agentB2 sendTo:agentA1 sendTo:agentC2");
+		a("-agent PingPong:agentB2");
+		a("-node C");
+		a("-agent PingPong:agentC1 sendTo:agentB2 sendTo:agentA1 sendTo:agentB2");
+		a("-agent PingPong:agentC2");
+	}
+
 	/**
 	 * Main method.
-	 * 
-	 * @param args_
+	 *
+	 * @param args
+	 *            - <code>case:name</code> to choose the test case.
 	 */
-	public static void main(String[] args_) {
-		String args = "";
-		
-		// Uncomment one of these lines:
-		// just the agents, the node and the pylon will be automatically added.
-		args = version0(DEFINE_AGENT_A | DEFINE_AGENT_B);
-		// args = THIS_DIRECTORY + "simpleDeployment.xml"; // equivalent to above
-		// // the node will be automatically added
-		// args = version0(DEFINE_AGENT_A | DEFINE_AGENT_B | DEFINE_LOCAL_PYLON);
-		// // the node will be automatically added
-		// args = version0(DEFINE_AGENT_A | DEFINE_AGENT_B | DEFINE_WEBSOCKET_PYLON);
-		// // the pylon will be automatically added
-		// args = version0(DEFINE_AGENT_A | DEFINE_AGENT_B | DEFINE_NODE);
-		// // everything is explicitly defined in the scenario
-		// args = version0(DEFINE_AGENT_A | DEFINE_AGENT_B | DEFINE_NODE | DEFINE_LOCAL_PYLON);
-		// args = version1();
-		// args = THIS_DIRECTORY + "complexDeployment.xml";
-		// args = THIS_DIRECTORY + "complexDeployment-autonode.xml";
-		FlashBoot.main(args.split(" "));
-	}
-	
-	/**
-	 * @param mask
-	 *            see the static definitions.
-	 * @return a customizable configuration of a simple scenario.
-	 */
-	public static String version0(int mask) {
-		String args = "";
-		if((mask & (DEFINE_AGENT_A | DEFINE_AGENT_B)) > 0)
-			args += " -package testing";
-		if((mask & DEFINE_NODE) > 0)
-			args += " -node node1";
-		if((mask & DEFINE_LOCAL_PYLON) > 0)
-			args += " -pylon local:main";
-		if((mask & DEFINE_WEBSOCKET_PYLON) > 0)
-			args += " -pylon webSocket:ws serverPort:8886";
-		if((mask & DEFINE_AGENT_A) > 0)
-			args += " -agent PingPong:AgentA sendTo:AgentB";
-		if((mask & DEFINE_AGENT_B) > 0)
-			args += " -agent PingPong:AgentB";
-		return args;
-	}
-	
-	/**
-	 * @return a configuration which is entirely specified via CLI arguments.
-	 */
-	public static String version1() {
-		String args = "";
-		args += " -package example.simplePingPong";
-		args += " -loader agent:composite";
-		args += " -pylon webSocket:ws connectTo:ws://localhost:8886";
-		args += " -node A";
-		args += " -pylon webSocket:wsMain serverPort:8886";
-		args += " -agent PingPong:agentA1 sendTo:agentA2 sendTo:agentB2 sendTo:agentC2";
-		args += " -agent PingPong:agentA2";
-		args += " -node B";
-		args += " -agent PingPong:agentB1 sendTo:agentB2 sendTo:agentA1 sendTo:agentC2";
-		args += " -agent PingPong:agentB2";
-		args += " -node C";
-		args += " -agent PingPong:agentC1 sendTo:agentB2 sendTo:agentA1 sendTo:agentB2";
-		args += " -agent PingPong:agentC2";
-		
-		return args;
+	public static void main(String[] args) {
+		run(BootExample.class, args);
 	}
 }
