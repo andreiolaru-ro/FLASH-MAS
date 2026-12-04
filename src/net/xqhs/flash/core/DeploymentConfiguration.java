@@ -79,10 +79,18 @@ public class DeploymentConfiguration extends MultiTreeMap {
 	 * Separator for elements in the load order setting.
 	 */
 	public static final String	LOAD_ORDER_SEPARATOR			= ";";
-	/** Value of auto_names: generate names for all entities without a name. */
+	/**
+	 * Value of auto_names: generate names for all entities without a name.
+	 */
 	public static final String	AUTO_NAMES_ALL					= "all";
-	/** Separator for the parts of the auto_names value. */
+	/**
+	 *  Separator for the parts of the auto_names value.
+	 */
 	public static final String	AUTO_NAMES_SEPARATOR			= ":";
+	/**
+	 * Length of the hash for types with no number after them in the auto_names value.
+	 */
+	public static final int AUTO_NAME_DEFAULT_HASH_LENGTH       = 4;
 	/**
 	 * Value given instead of the name of an entity, to indicate that a name must be generated for that entity
 	 */
@@ -1246,7 +1254,7 @@ public class DeploymentConfiguration extends MultiTreeMap {
 				else
 					types.add(part);
 			for(String type : types) // types with no number after them
-				hashLengths.put(type, Integer.valueOf(4));
+				hashLengths.put(type, Integer.valueOf(AUTO_NAME_DEFAULT_HASH_LENGTH));
 			if(hashLengths.containsKey(categoryName))
 				hashLength = hashLengths.get(categoryName).intValue();
 			else if(hashLengths.containsKey(AUTO_NAMES_ALL))
