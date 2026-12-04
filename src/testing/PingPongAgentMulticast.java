@@ -2,22 +2,30 @@ package testing;
 
 import net.xqhs.flash.core.agent.AgentWave;
 
+/**
+ * PingPong agent that sends one wave to multiple agents.
+ */
 public class PingPongAgentMulticast extends PingPongAgent {
 
+    /**
+     * Sends a ping wave to all configured destinations.
+     */
     @Override
     protected void sendPing() {
-        tick++;
-
-        String content = "ping-no " + tick + (tick == pingLimit ? " last" : "");
-
         if (otherAgents == null || otherAgents.isEmpty()) {
+            stop();
             return;
         }
+
+        tick++;
+
+        String content = "ping-no " + tick
+                + (tick == pingLimit ? " last" : "");
 
         AgentWave wave = new AgentWave(content, otherAgents.get(0), "pong");
 
         for (int i = 1; i < otherAgents.size(); i++) {
-            wave.add(AgentWave.COMPLETE_DESTINATION, otherAgents.get(i) + "/pong");
+            wave.addDestination(otherAgents.get(i), "pong");
         }
 
         wave.addSourceElementFirst("ping");

@@ -2,6 +2,10 @@ package multicast.maria;
 
 import net.xqhs.flash.FlashBoot;
 
+/**
+ * Runs a multicast ping-pong scenario with four agents.
+ * AgentA and AgentB send messages to the other three agents.
+ */
 public class Boot {
 
     public static void main(String[] args) {
