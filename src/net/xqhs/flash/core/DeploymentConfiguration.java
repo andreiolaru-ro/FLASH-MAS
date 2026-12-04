@@ -1263,7 +1263,7 @@ public class DeploymentConfiguration extends MultiTreeMap {
 
 		String base = categoryName;
 		if(name != null) { // the name is the trigger: a name is always generated
-			if(name.length() > AUTO_NAME_TRIGGER.length())
+			if(name.startsWith(AUTO_NAME_TRIGGER) && name.length() > AUTO_NAME_TRIGGER.length())
 				base = name.substring(AUTO_NAME_TRIGGER.length()); // e.g. ":auto:bond" -> "bond"
 			if(hashLength < 0)
 				hashLength = 0;
