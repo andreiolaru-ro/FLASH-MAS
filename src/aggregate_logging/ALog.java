@@ -28,13 +28,15 @@ public class ALog {
         }
 		if(NORMAL_OUTPUT) {
             Logger out = logger != null ? logger : DefaultLogger;
-            String name = entity != null ? entity.getName() != null ? entity.getName() : entity.toString() : "<null>";
+                        Object[] allArgs = new Object[values.length + 1];
+            allArgs[0] = entity != null ? entity.getName() != null ? entity.getName() : entity.toString() : "<null>";
+            System.arraycopy(values, 0, allArgs, 1, values.length);
             if (level == Level.ERROR)
-                out.le("[] " + msg, name, values);
+                out.le("[] " + msg, allArgs);
             else if (level == Level.WARN)
-                out.lw("[] " + msg, name, values);
+                out.lw("[] " + msg, allArgs);
             else
-                out.li("[] " + msg, name, values);
+                out.li("[] " + msg, allArgs);
         }
     }
 
