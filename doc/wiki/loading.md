@@ -38,7 +38,7 @@ The [Node](../javadoc/net/xqhs/flash/core/node/Node.html) is always loaded by th
 
 ### Loading and Booting the system
 
-See also [running](running.md).
+See also [running](importing.md#running).
 
 Normally, a FLASH-MAS deployment is booted via the [`FlashBoot`](../javadoc/net/xqhs/flash/FlashBoot.html) class, which loads the deployment configuration for all the local nodes and starts those nodes. Main operations related to loading and starting the system are performed by [`NodeLoader`](../javadoc/net/xqhs/flash/core/node/NodeLoader.html) which:
 

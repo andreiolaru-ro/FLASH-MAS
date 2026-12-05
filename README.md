@@ -56,7 +56,7 @@ Deploying a FLASH-MAS system means creating a *deployment configuration* specify
 
 * [Deployment and configuration](doc/wiki/deployment.md)
 
-* [Running](doc/wiki/running.md)
+* [Running](doc/wiki/importing.md#running)
 
 * [other remarks](doc/wiki/other.md) 
 
@@ -68,7 +68,7 @@ Deploying a FLASH-MAS system means creating a *deployment configuration* specify
 
 ## Source organization
 
-* `src` contains sources for FLASH-MAS functionality and for the `quick` package which enables quicker writing of CLI commands (see [running](doc/wiki/running.md)).
+* `src` contains sources for FLASH-MAS functionality and for the `quick` package which enables quicker writing of CLI commands (see [running](doc/wiki/importing.md#running)).
 * `src-examples` contain sources for examples of FLASH-MAS deployments.
 * `src-tests` contains test to check the correct working of the framework.
 * `src-testing` contains sources for the ongoing work of various developers.
