@@ -354,7 +354,14 @@ public class WebSocketPylon extends DefaultPylonImplementation implements Multic
 	}
 	
 	/**
-	 * Sends the given wave.
+	 * Sends the given wave through this pylon.
+	 * <p>
+	 * 
+	 * A unicast wave is delivered directly to is
+	 * {@link WaveReceiver}. A multicast wave is always sent 
+	 * to the {@link WebSocketServerEntity}. The server
+	 * forwards the unchanged wave once to each WebSocket client that
+	 * hosts at least one destination from {@link AgentWave#COMPLETE_DESTINATION}
 	 * 
 	 * @param wave
 	 *            - the {@link AgentWave} to send.
@@ -374,8 +381,20 @@ public class WebSocketPylon extends DefaultPylonImplementation implements Multic
 	}
 	
 	/**
-	 * Receives a message from the server. The message was previously routed to this websocket client address and no
-	 * must be de-serialized and routed internally.
+	 * Delivers a wave received from the {@link WebSocketServerEntity}
+	 * to all destinations hosted by this pylon.
+	 * <p>
+	 * 
+	 * A server-forwarded wave multicast wave retains all values of
+ 	 * {@link AgentWave#COMPLETE_DESTINATION}. This method iterates 
+	 * through those destinations by reading the current destination 
+	 * with {@link AgentWave#getFirstDestinationElement()} and advancing 
+	 * it with {@link AgentWave#rotateDestinations(int)}.
+	 * <p>
+	 * 
+	 * Destinations that have no entry in {@link #messageReceivers} belong 
+	 * to other WebSocket clients and are ignored. Each local destination 
+	 * is delivered to its corresponding {@link WaveReceiver}.
 	 *
 	 * @param waveString
 	 *            - the string containing the serialized message.

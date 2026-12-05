@@ -116,7 +116,19 @@ public class WebSocketServerEntity extends EntityCore<Pylon> {
 	 * must also contain an <code>entityName</code> field.
 	 * </ul>
 	 * The state will be printed after each registration.
-	 *
+	 * 
+	 * <p>
+	 * A wave containing {@link AgentWave#DESTINATION_ELEMENT} is routed to its
+	 * destination clients. For multicast waves, the server iterates through all
+ 	 * values of {@link AgentWave#COMPLETE_DESTINATION}, finds the client registered
+	 * for each destination agent, and sends the original serialized wave once to
+	 * each distinct {@link WebSocket}.
+	 * <p>
+	 * 
+	 * A wave without {@link AgentWave#DESTINATION_ELEMENT} is treated as an entity
+	 * registration or unregistration message and updates the correspondence between
+	 * agent names and WebSocket clients.
+	 * 
 	 * @param webSocket
 	 *            - the sender {@link WebSocket} client
 	 * @param waveString
