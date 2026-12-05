@@ -236,14 +236,29 @@ public abstract class AbstractMessagingShard extends AgentShardCore implements M
 		getAgent().postAgentEvent(wave);
 	}
 
-    private boolean sendWave(AgentWave wave) {
-        if(wavePylon instanceof WaveMulticastMessagingPylonProxy)
-            return wavePylon.send(wave);
-        boolean ok = true;
-        for(AgentWave w : wave.splitByDestination())
-            ok = wavePylon.send(w) && ok;
-        return ok;
-    }
+	/**
+	 * Sends a wave through the pylon referenced by {@link #wavePylon}. If the pylon supports multicast (its proxy
+	 * implements {@link WaveMulticastMessagingPylonProxy}), the wave is sent as it is, with all its destinations, in a
+	 * single call to {@link WaveMessagingPylonProxy#send(AgentWave)}. Otherwise, the wave is split with
+	 * {@link AgentWave#splitByDestination()} and each resulting single-destination wave is sent separately.
+	 * <p>
+	 * All the waves are sent, even if sending one of them fails. This method is used by
+	 * {@link #sendMessage(String, String, String)} and {@link #sendMessage(AgentWave)}, and it must be called only when
+	 * {@link #wavePylon} is not <code>null</code>.
+	 *
+	 * @param wave
+	 *            - the {@link AgentWave} to send, possibly with multiple destinations.
+	 * @return <code>true</code> if all the waves were sent successfully, <code>false</code> if sending at least one of
+	 *         them failed.
+	 */
+	private boolean sendWave(AgentWave wave) {
+		if(wavePylon instanceof WaveMulticastMessagingPylonProxy)
+			return wavePylon.send(wave);
+		boolean ok = true;
+		for(AgentWave w : wave.splitByDestination())
+			ok = wavePylon.send(w) && ok;
+		return ok;
+	}
 	
 	@Override
 	public boolean sendMessage(String source, String destination, String content) {
