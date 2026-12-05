@@ -865,6 +865,11 @@ public class DeploymentConfiguration extends MultiTreeMap {
 			}
 			// End of issue #69
 
+			/*
+			 -template <name> [ ... ] : declares a reusable macro.
+			 Reads the name, then collects all tokens between [ and ] as the content,
+			 and stores it in the deployment tree under the TEMPLATE category, keyed by name.
+			*/
 			if(a.equals(TEMPLATE))
 			{
 				String name = args.next();
@@ -876,19 +881,40 @@ public class DeploymentConfiguration extends MultiTreeMap {
 					content.add(arg);
 					arg = args.next();
 				}
-				rootTree.getSingleTree("template", true).addOneValue(name, String.join(" ", content));
+				rootTree.getSingleTree(CategoryName.TEMPLATE.s(), true).addOneValue(name, String.join(" ", content));
 				continue;
 			}
 
+			/*
+			 -set <name> [param:value ...] : expands a previously declared template.
+			 Looks up the content by name, replaces each $param with its value
+			 (parameters must come right after the name), then feeds the result back
+			 into the argument stream so it is parsed as if it had been written inline.
+			*/
 			if(a.equals(SET))
 			{
 				String name = args.next();
-				String stored = rootTree.getSingleTree("template", true).getFirstValue(name);
+				String stored = rootTree.getSingleTree(CategoryName.TEMPLATE.s(), true).getFirstValue(name);
+				if(stored == null)
+				{
+					log.le("Template [] not found", name);
+					continue;
+				}
+				List<String> rest = new ArrayList<>();
+				while(args.hasNext())
+					rest.add(args.next());
+				int i = 0;
+				while(i < rest.size() && !rest.get(i).startsWith("-") && rest.get(i).contains(":"))
+				{
+					String[] pv = rest.get(i).split(":", 2);
+					stored = stored.replace("$" + pv[0], pv[1]);
+					i++;
+				}
 				List<String> remaining = new ArrayList<>();
 				for(String tok : stored.split(" "))
 					remaining.add(tok);
-				while(args.hasNext())
-					remaining.add(args.next());
+				for(int j = i; j < rest.size(); j++)
+					remaining.add(rest.get(j));
 				args = remaining.iterator();
 				continue;
 			}
