@@ -20,13 +20,13 @@ For instance, if we want to load a JADE agent (and we have access to a JADE plat
 
 ### Loaders
 
-In order to support entities which need a special means of creation (e.g. implementations that require that the class is produced by a factory), the creation process is abstracted into Loaders. It is recommended that most entities can be loaded through `SimpleLoader`, which just creates a new instance of the entity.
+In order to support entities which need a special means of creation (e.g. implementations that require that the class is produced by a factory), the creation process is abstracted into [Loaders](../javadoc/net/xqhs/flash/core/Loader.html). It is recommended that most entities can be loaded through `SimpleLoader`, which just creates a new instance of the entity.
 
 ##### Choosing a loader
 
 * the default loader is `SimpleLoader`
 * we can have various loaders, that can load various entities, potentially specified by kinds (see [Deployment and Configuration](deployment.md)).
-   * identifying the appropriate loader, as well as the appropriate class, can be done using the `Loader.autoFind` static method
+   * identifying the appropriate loader, as well as the appropriate class, can be done using the [`Loader.autoFind`](../javadoc/net/xqhs/flash/core/Loader.html#autoFind(java.util.List,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.util.List)) static method
 * loaders for an entity, applicable to its kind, will be tried in order.
    * for now, loaders for the same entity and the same kind cannot be chosen among and will be tried in order until one succeeds.
       * Workaround: loader should check in the entity's configuration if any loader id is specified and compare this to an internal id.
@@ -34,13 +34,13 @@ In order to support entities which need a special means of creation (e.g. implem
          * if no adequate kind is found, ''null'' kind will be tried
       * the default loader (SimpleLoader) will only be used if no loader for that type of entity is otherwise specified or otherwise succeeds.
 
-The Node is always loaded by the NodeLoader, which also loads all entities specified in the initial deployment.
+The [Node](../javadoc/net/xqhs/flash/core/node/Node.html) is always loaded by the [NodeLoader](../javadoc/net/xqhs/flash/core/node/NodeLoader.html), which also loads all entities specified in the initial deployment.
 
 ### Loading and Booting the system
 
 See also [running](running.md).
 
-Normally, a FLASH-MAS deployment is booted via the `FlashBoot` class, which loads the deployment configuration for all the local nodes and starts those nodes. Main operations related to loading and starting the system are performed by `NodeLoader` which:
+Normally, a FLASH-MAS deployment is booted via the [`FlashBoot`](../javadoc/net/xqhs/flash/FlashBoot.html) class, which loads the deployment configuration for all the local nodes and starts those nodes. Main operations related to loading and starting the system are performed by [`NodeLoader`](../javadoc/net/xqhs/flash/core/node/NodeLoader.html) which:
 
 * loads the deployment configuration for all nodes declared in the deployment.
 * loads the specified loaders. Loaders are organized by category and kind.
@@ -52,6 +52,6 @@ Normally, a FLASH-MAS deployment is booted via the `FlashBoot` class, which load
    * otherwise, the default loader is used
    * if loading fails with the chosen loader, the default loader is also tried.
    * when the default loader is used, an appropriate class must be found to instantiate. This is done using `Loader#autoFind` which looks for a `classpath` parameter in the entity or otherwise tries to locate a class in the packages, according to the category and kind of the entity (see its documentation).
-   * when `Loader#load` is called, all the entities which form the context of the loaded entity are also transmitted.
+   * when [`Loader#load`](../javadoc/net/xqhs/flash/core/Loader.html#load(net.xqhs.flash.core.util.MultiTreeMap,java.util.List,java.util.List)) is called, all the entities which form the context of the loaded entity are also transmitted.
    * loaded entities which are in the *load order* or direct children of the node in the deployment configuration are `register`ed with the node
 * then, `FlashBoot` *starts* the node(s), which in turn *start* the entities which exist in their scope
