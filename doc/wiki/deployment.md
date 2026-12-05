@@ -20,7 +20,7 @@ A lot of effort has been invested to ease the task of deploying a MAS using FLAS
 
 ### Configuration
 
-The deployment configuration can be specified via a scenario XML file and/or via the CLI arguments. The information is gathered in a `DeploymentConfiguration` instance, which is a `MultiTreeMap` (see the class in the project). The information in the deployment configuration is organized on two main nodes:
+The deployment configuration can be specified via a scenario XML file and/or via the CLI arguments. The information is gathered in a [`DeploymentConfiguration`](../javadoc/net/xqhs/flash/core/DeploymentConfiguration.html) instance, which is a [`MultiTreeMap`](../javadoc/net/xqhs/flash/core/util/MultiTreeMap.html) (see the class in the project). The information in the deployment configuration is organized on two main nodes:
 
 * in the `deployment` node, the hierarchical structure of the entities is retained
 * in the `#local-id` node, all the entities in the configuration are listed, by their locally-assigned identifier.
@@ -74,15 +74,15 @@ In the deployment configuration tree, there are two keys: `deployment` and `#loc
 
 All entities are described via key-value pairs (called *parameters*). Some entities have some predefined keys.
 
-The pre-defined items are defined in `CategoryName`. In principle, they are 
+The pre-defined items are defined in [`CategoryName`](../javadoc/net/xqhs/flash/core/CategoryName.html). In principle, they are
 
-* the pre-defined entities (deployment, node, pylon, agent, shard)
+* the pre-defined entities ([deployment](../javadoc/net/xqhs/flash/core/CategoryName.html#DEPLOYMENT), [node](../javadoc/net/xqhs/flash/core/CategoryName.html#NODE), [pylon](../javadoc/net/xqhs/flash/core/CategoryName.html#PYLON), [agent](../javadoc/net/xqhs/flash/core/CategoryName.html#AGENT), [shard](../javadoc/net/xqhs/flash/core/CategoryName.html#SHARD))
 * settings:
-   * the `deployment_file`
-   * the `schema`
-   * the list of available `packages` (see [loading](loading.md))
-   * the load order (see [loading](loading.md))
-   * available loaders (see [loading](loading.md))
+   * the [`deployment_file`](../javadoc/net/xqhs/flash/core/CategoryName.html#DEPLOYMENT_FILE)
+   * the [`schema`](../javadoc/net/xqhs/flash/core/CategoryName.html#SCHEMA)
+   * the list of available [`packages`](../javadoc/net/xqhs/flash/core/CategoryName.html#PACKAGE) (see [loading](loading.md))
+   * the [load order](../javadoc/net/xqhs/flash/core/CategoryName.html#LOAD_ORDER) (see [loading](loading.md))
+   * available [loaders](../javadoc/net/xqhs/flash/core/CategoryName.html#LOADER) (see [loading](loading.md))
 
 #### XML
 
