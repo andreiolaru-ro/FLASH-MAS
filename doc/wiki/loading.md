@@ -38,7 +38,7 @@ The Node is always loaded by the NodeLoader, which also loads all entities speci
 
 ### Loading and Booting the system
 
-See also [running](running.md).
+See also [running](importing.md#running).
 
 Normally, a FLASH-MAS deployment is booted via the `FlashBoot` class, which loads the deployment configuration for all the local nodes and starts those nodes. Main operations related to loading and starting the system are performed by `NodeLoader` which:
 
