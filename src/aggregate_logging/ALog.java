@@ -93,12 +93,17 @@ public class ALog {
             Object[] allArgs = new Object[values.length + 1];
             allArgs[0] = entity != null ? entity.getName() != null ? entity.getName() : entity.toString() : "<null>";
             System.arraycopy(values, 0, allArgs, 1, values.length);
-            if (level == Level.ERROR)
-                out.le("[] " + msg, allArgs);
-            else if (level == Level.WARN)
-                out.lw("[] " + msg, allArgs);
-            else
-                out.li("[] " + msg, allArgs);
+            switch (level != null ? level : Level.TRACE) {
+                case ERROR:
+                    out.le("[] " + msg, allArgs);
+                    break;
+                case WARN:
+                    out.lw("[] " + msg, allArgs);
+                    break;
+                default:
+                    out.li("[] " + msg, allArgs);
+                    break;
+            }
         }
     }
 
