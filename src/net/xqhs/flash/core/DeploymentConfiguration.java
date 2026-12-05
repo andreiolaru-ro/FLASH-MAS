@@ -191,7 +191,14 @@ public class DeploymentConfiguration extends MultiTreeMap {
 			return this.name().toLowerCase().replace("_", "-");
 		}
 	}
-	
+	/**
+	 * The last auto_names value that was processed.
+	 */
+	private static String					parsedAutoNames;
+	/**
+	 * The hash length for each type in {@link #parsedAutoNames}.
+	 */
+	private static Map<String, Integer>	autoNamesHashLengths;
 	/**
 	 * Local IDs of default created entities.
 	 */
@@ -1187,7 +1194,7 @@ public class DeploymentConfiguration extends MultiTreeMap {
 		if(nameGenerated && name != null && !node.containsKey(NAME_ATTRIBUTE_NAME))
 			// add name parameter containing the generated name
 			node.addOneValue(NAME_ATTRIBUTE_NAME, name);
-		
+
 		// add to category containing this entity
 		if(catTree != null) {
 			if(category != null && category.isUnique())
@@ -1208,15 +1215,42 @@ public class DeploymentConfiguration extends MultiTreeMap {
 				catTree.addOneTree(name, node);
 			}
 		}
-		
+
 		// create a local id and add it to the list
 		String id = "#" + node.hashCode();
 		rootTree.getSingleTree(LOCAL_ID_ATTRIBUTE, true).addSingleTree(id, node);
 		node.addSingleValue(LOCAL_ID_ATTRIBUTE, id);
 		node.addSingleValue(CATEGORY_ATTRIBUTE_NAME, categoryName);
 		name_ids.put(name, id);
-		
+
 		return name;
+	}
+
+	/**
+	 * Returns the hash length for each type in the auto_names value. The value is processed again only if it changes.
+	 *
+	 * @param setting
+	 *            - the auto_names value.
+	 * @return the correspondence between types and hash lengths.
+	 */
+	protected static synchronized Map<String, Integer> getAutoNamesHashLengths(String setting) {
+		if(setting.equals(parsedAutoNames))
+			return autoNamesHashLengths;
+		Map<String, Integer> hashLengths = new HashMap<>();
+		List<String> types = new LinkedList<>();
+		for(String part : setting.split(AUTO_NAMES_SEPARATOR))
+			if(part.matches("[0-9]+")) {
+				for(String type : types)
+					hashLengths.put(type, Integer.valueOf(part));
+				types.clear();
+			}
+			else
+				types.add(part);
+		for(String type : types) // types with no number after them
+			hashLengths.put(type, Integer.valueOf(AUTO_NAME_DEFAULT_HASH_LENGTH));
+		parsedAutoNames = setting;
+		autoNamesHashLengths = hashLengths;
+		return hashLengths;
 	}
 
 	/**
@@ -1243,18 +1277,7 @@ public class DeploymentConfiguration extends MultiTreeMap {
 		int hashLength = -1;
 		String setting = rootTree.getDeepValue(CategoryName.DEPLOYMENT.s(), null, CategoryName.AUTO_NAMES.s());
 		if(setting != null) {
-			Map<String, Integer> hashLengths = new HashMap<>();
-			List<String> types = new LinkedList<>();
-			for(String part : setting.split(AUTO_NAMES_SEPARATOR))
-				if(part.matches("[0-9]+")) {
-					for(String type : types)
-						hashLengths.put(type, Integer.valueOf(part));
-					types.clear();
-				}
-				else
-					types.add(part);
-			for(String type : types) // types with no number after them
-				hashLengths.put(type, Integer.valueOf(AUTO_NAME_DEFAULT_HASH_LENGTH));
+			Map<String, Integer> hashLengths = getAutoNamesHashLengths(setting);
 			if(hashLengths.containsKey(categoryName))
 				hashLength = hashLengths.get(categoryName).intValue();
 			else if(hashLengths.containsKey(AUTO_NAMES_ALL))
