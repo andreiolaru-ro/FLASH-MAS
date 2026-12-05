@@ -1,12 +1,12 @@
 /*******************************************************************************
  * Copyright (C) 2021 Andrei Olaru.
- * 
+ *
  * This file is part of Flash-MAS. The CONTRIBUTORS.md file lists people who have been previously involved with this project.
- * 
+ *
  * Flash-MAS is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or any later version.
- * 
+ *
  * Flash-MAS is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License along with Flash-MAS.  If not, see <http://www.gnu.org/licenses/>.
  ******************************************************************************/
 package net.xqhs.flash.core;
@@ -34,16 +34,16 @@ import net.xqhs.flash.core.util.PlatformUtils;
  * <p>
  * For many types of entities the loader may not be necessary. If instantiating the class if sufficient,
  * {@link SimpleLoader} may be used.
- * 
+ *
  * @param <T>
  *            the type of {@link Entity} instance that the loader can load.
- * 			
+ *
  * @author andreiolaru
  */
 public interface Loader<T extends Entity<?>> {
 	/**
 	 * Configures an instance of the loader based on deployment data.
-	 * 
+	 *
 	 * @param configuration
 	 *            - configuration for this loader, if any.
 	 * @param loadPack
@@ -52,10 +52,10 @@ public interface Loader<T extends Entity<?>> {
 	 *         load entities; <code>false</code> if this instance cannot be expected to work normally.
 	 */
 	public boolean configure(MultiTreeMap configuration, LoadPack loadPack);
-	
+
 	/**
 	 * Same as {@link #preload(MultiTreeMap)}, but performs the checks in the given context.
-	 * 
+	 *
 	 * @param configuration
 	 *            - the configuration data for the entity to load.
 	 * @param context
@@ -66,7 +66,7 @@ public interface Loader<T extends Entity<?>> {
 	 * @see #preload(MultiTreeMap)
 	 */
 	public boolean preload(MultiTreeMap configuration, List<EntityProxy<? extends Entity<?>>> context);
-	
+
 	/**
 	 * Performs checks and completes the configuration.
 	 * <p>
@@ -81,7 +81,7 @@ public interface Loader<T extends Entity<?>> {
 	 * Depending on each specific {@link Loader} implementation, the call to {@link #preload} may be optional or
 	 * mandatory, but it is recommended that {@link #load} checks if the configuration has been pre-loaded and, if not,
 	 * to call {@link #preload}.
-	 * 
+	 *
 	 * @param configuration
 	 *            - the configuration of the entity that one intends to load. This COnfiguration may be modified (added
 	 *            to) in this method.
@@ -89,7 +89,7 @@ public interface Loader<T extends Entity<?>> {
 	 *         if the entity cannot load with the given configuration.
 	 */
 	public boolean preload(MultiTreeMap configuration);
-	
+
 	/**
 	 * Loads a new instance of entity <b>T</b> and provides it with the given context, as well as with a flat (as
 	 * opposed to the hierarchical structure provided by the configuration) list of entities that should be present in
@@ -103,7 +103,7 @@ public interface Loader<T extends Entity<?>> {
 	 * Note that some of the subordinate entities in the configuration and the subordinateEntities list may contain the
 	 * attribute {@link DeploymentConfiguration#LOADED_ATTRIBUTE_NAME}, indicating that the entity has already been
 	 * loaded and does not need to be loaded anymore.
-	 * 
+	 *
 	 * @param configuration
 	 *            - the configuration data for the entity to load.
 	 * @param context
@@ -116,21 +116,21 @@ public interface Loader<T extends Entity<?>> {
 	 */
 	public T load(MultiTreeMap configuration, List<EntityProxy<? extends Entity<?>>> context,
 			List<MultiTreeMap> subordinateEntities);
-	
+
 	/**
 	 * Loads a new instance of entity <b>T</b>, without providing it with any context.
 	 * <p>
 	 * See also {@link #load(MultiTreeMap, List, List)}.
-	 * 
+	 *
 	 * @param configuration
 	 *            - the configuration data for the entity.
 	 * @return the entity, if loading has been successful.
 	 */
 	public T load(MultiTreeMap configuration);
-	
+
 	/**
 	 * Type of item to be searched for by <code>autoFind</code> methods.
-	 * 
+	 *
 	 * @author Andrei Olaru
 	 */
 	public enum SearchItemType {
@@ -143,10 +143,10 @@ public interface Loader<T extends Entity<?>> {
 		 */
 		CLASS
 	}
-	
+
 	/**
 	 * Filters a list of context items to those items that belong to a given class or interface.
-	 * 
+	 *
 	 * @param context
 	 *            - the list of context items.
 	 * @param type
@@ -157,11 +157,11 @@ public interface Loader<T extends Entity<?>> {
 			Class<?> type) {
 		return context.stream().filter(c -> type.isInstance(c)).collect(Collectors.toList());
 	}
-	
+
 	/**
 	 * Filters a list of context items to those items that belong to a given class or interface and returns the last
 	 * (presumably the "closest" context).
-	 * 
+	 *
 	 * @param context
 	 *            - the list of context items.
 	 * @param type
@@ -172,7 +172,7 @@ public interface Loader<T extends Entity<?>> {
 			Class<?> type) {
 		return getContextItems(context, type).stream().reduce((first, second) -> second).orElse(null);
 	}
-	
+
 	/**
 	 * Attempts to find a specific class given some known information about it. Among this information there are 3
 	 * conceptual elements:
@@ -184,7 +184,7 @@ public interface Loader<T extends Entity<?>> {
 	 * <li>the "lower" name -- a more specific name, which may be omitted (can be <code>null</code>); e.g. in
 	 * <i>Sequential</i>CompositeAgent;
 	 * </ul>
-	 * 
+	 *
 	 * The method searches the class in the following sequence:
 	 * <ul>
 	 * <li>verify directly the given classpath (<code>given_cp</code>)
@@ -211,7 +211,7 @@ public interface Loader<T extends Entity<?>> {
 	 * </ul>
 	 * <p>
 	 * TODO: example
-	 * 
+	 *
 	 * @param factory
 	 *            - the {@link ClassFactory} that can test if the class exists / can be loaded.
 	 * @param packages
@@ -238,18 +238,18 @@ public interface Loader<T extends Entity<?>> {
 		return autoFind(packages, given_cp, upper_name, lower_name, entity, checkedPaths, SearchItemType.CLASS,
 				factory);
 	}
-	
+
 	/**
 	 * Same as {@link #autoFind(ClassFactory, List, String, String, String, String, List)}, but searching for files
 	 * instead of classes. The workings are the same, except that in the package names dots are substituted by slashes.
 	 * The <code>checkedPaths</code> and the method return value also use slashes.
-	 * 
+	 *
 	 * @see #autoFind(ClassFactory, List, String, String, String, String, List)
-	 * 
+	 *
 	 *      TODO: upper_name, lower_name and entity don't work in a meaningful way and are assembled by capitalization
 	 *      of the names. The to-do is to change the manner of assembly when searching for files and assemble via
 	 *      underscores.
-	 * 
+	 *
 	 * @param packages
 	 * @param given_cp
 	 * @param upper_name
@@ -262,10 +262,10 @@ public interface Loader<T extends Entity<?>> {
 			List<String> checkedPaths) {
 		return autoFind(packages, given_cp, upper_name, lower_name, entity, checkedPaths, SearchItemType.FILE);
 	}
-	
+
 	/**
 	 * Checks if a {@link SearchItemType} item can be found.
-	 * 
+	 *
 	 * @param path
 	 *            - the path to check.
 	 * @param searchType
@@ -295,11 +295,11 @@ public interface Loader<T extends Entity<?>> {
 			return false;
 		}
 	}
-	
+
 	/**
 	 * Reunites the functionality of {@link #autoFind(ClassFactory, List, String, String, String, String, List)} and
 	 * {@link #autoFind(ClassFactory, List, String, String, String, String, List)}.
-	 * 
+	 *
 	 * @param given_packages
 	 * @param given_cp
 	 * @param upper_name
@@ -317,9 +317,11 @@ public interface Loader<T extends Entity<?>> {
 		String IN_CLASS = "$";
 		List<String> paths = checkedPaths != null ? checkedPaths : new LinkedList<>();
 		paths.clear();
-		paths.add(given_cp);
-		if(given_cp != null && loadCheck(given_cp, searchType, others))
-			return given_cp;
+		if (given_cp != null) {
+			paths.add(given_cp);
+			if (loadCheck(given_cp, searchType, others))
+				return given_cp;
+		}
 		List<String> packages = null;
 		if(given_packages != null)
 			if(searchType == SearchItemType.CLASS)
@@ -329,7 +331,7 @@ public interface Loader<T extends Entity<?>> {
 				for(String pack : given_packages)
 					packages.add(pack.replace('.', '/'));
 			}
-		if(packages != null)
+		if(packages != null && given_cp != null)
 			for(String p : packages) {
 				paths.add(p + D + given_cp);
 				if(loadCheck(p + D + given_cp, searchType, others))
@@ -345,12 +347,12 @@ public interface Loader<T extends Entity<?>> {
 		List<String> clsNames = new LinkedList<>();
 		if(given_cp != null)
 			clsNames.add(given_cp);
-		if(upper_name == null)
-			return null;
-		clsNames.add(capitalize(upper_name) + capitalize(entity));
-		if(lower_name != null) {
+		if (upper_name != null)
+			clsNames.add(capitalize(upper_name) + capitalize(entity));
+		if (lower_name != null ) {
 			clsNames.add(capitalize(lower_name) + capitalize(entity));
-			clsNames.add(capitalize(lower_name) + capitalize(upper_name) + capitalize(entity));
+			if (upper_name != null)
+				clsNames.add(capitalize(lower_name) + capitalize(upper_name) + capitalize(entity));
 		}
 		List<String> roots = new ArrayList<>();
 		if(packages != null)
@@ -359,19 +361,24 @@ public interface Loader<T extends Entity<?>> {
 		roots.add(DeploymentConfiguration.CORE_PACKAGE);
 		for(String r : roots)
 			for(String cls : clsNames) {
-				String upper_package = toPackageName(upper_name);
+                String upper_package = upper_name != null ? toPackageName(upper_name) : null;
 				String lower_package = lower_name != null ? toPackageName(lower_name) : null;
-				paths.add(r + D + upper_package + D + cls);
-				if(searchType == SearchItemType.CLASS)
+				if(upper_package != null)
+					paths.add(r + D + upper_package + D + cls);
+				if(searchType == SearchItemType.CLASS && upper_package != null)
 					paths.add(r + D + upper_package + IN_CLASS + cls);
 				if(lower_name != null) {
-					paths.add(r + D + upper_package + D + lower_package + D + cls);
-					paths.add(r + D + lower_package + D + upper_package + D + cls);
+                    if(upper_package != null) {
+                        paths.add(r + D + upper_package + D + lower_package + D + cls);
+                        paths.add(r + D + lower_package + D + upper_package + D + cls);
+                    }
 					paths.add(r + D + lower_package + D + cls);
 					if(searchType == SearchItemType.CLASS) {
-						paths.add(r + D + upper_package + D + lower_package + IN_CLASS + cls);
-						paths.add(r + D + lower_package + D + upper_package + IN_CLASS + cls);
-						paths.add(r + D + lower_package + D + cls);
+                        if(upper_package != null) {
+                            paths.add(r + D + upper_package + D + lower_package + IN_CLASS + cls);
+                            paths.add(r + D + lower_package + D + upper_package + IN_CLASS + cls);
+                        }
+						paths.add(r + D + lower_package + IN_CLASS + cls);
 					}
 				}
 				paths.add(r + D + cls);
@@ -381,10 +388,10 @@ public interface Loader<T extends Entity<?>> {
 				return p;
 		return null;
 	}
-	
+
 	/**
 	 * Makes the first letter of the given string upper-case.
-	 * 
+	 *
 	 * @param s
 	 *            - the string.
 	 * @return the string with the first letter converted to upper-case.
@@ -392,12 +399,12 @@ public interface Loader<T extends Entity<?>> {
 	static String capitalize(String s) {
 		return s.substring(0, 1).toUpperCase() + s.substring(1);
 	}
-	
+
 	/**
 	 * Attempts to create a package name out of a name.
 	 * <p>
 	 * If the name is all-upper-case, it lower-cases it; otherwise, it lower-cases only the first letter.
-	 * 
+	 *
 	 * @param s
 	 *            - the given string.
 	 * @return the attempted package name.
