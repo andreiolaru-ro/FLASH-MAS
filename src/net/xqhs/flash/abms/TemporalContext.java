@@ -140,12 +140,14 @@ public class TemporalContext extends SimulationContext.BaseContext
 
     @Override
     public synchronized void validateAndExecutePendingActions() {
+        currentStep++;
         for (ActionRecord action : pendingActions) {
             ScheduledTask task = (ScheduledTask) action;
             tasks.computeIfAbsent(task.target, t -> new ArrayList<>()).add(task);
+            if (simulation != null)
+                simulation.wakeUpAt(task.target.getEntityName(), Math.max(task.time, currentStep));
         }
         pendingActions.clear();
-        currentStep++;
     }
 
     @SuppressWarnings("unchecked")

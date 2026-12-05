@@ -7,6 +7,7 @@ import net.xqhs.flash.core.Entity.EntityProxy;
 import net.xqhs.flash.core.EntityCore;
 import net.xqhs.flash.core.util.MultiTreeMap;
 
+import java.util.BitSet;
 import java.util.List;
 
 public class StepWiseExecutor extends EntityCore<Simulation>
@@ -84,9 +85,12 @@ public class StepWiseExecutor extends EntityCore<Simulation>
         li("Step []", Long.valueOf(step));
         ScenarioTrace.setStep(step);
         List<Entity<?>> snapshot = simulation.getSimulationObjectsSnapshot();
+        BitSet awake = simulation.getAwakeObjects();
+        simulation.applyWakeUps(step);
         SimulationContext[] contexts = simulation.getSimulationContexts().toArray(new SimulationContext[0]);
         simulation.clearDeregistered();
-        for (Entity<?> entity : snapshot) {
+        for (int i = awake.nextSetBit(0); i >= 0 && i < snapshot.size(); i = awake.nextSetBit(i + 1)) {
+            Entity<?> entity = snapshot.get(i);
             // Check if entity is still registered before sending events
             if (simulation.isDeregistered(entity))
                 continue;
@@ -100,8 +104,16 @@ public class StepWiseExecutor extends EntityCore<Simulation>
             // Check again after all events have been delivered
             if (simulation.isDeregistered(entity))
                 continue;
-            if (entity instanceof SteppableEntity)
-                ((SteppableEntity) entity).step();
+            if (entity instanceof SteppableEntity) {
+                SteppableEntity steppable = (SteppableEntity) entity;
+                awake.clear(i);
+                steppable.step();
+                long next = steppable.nextStep(step);
+                if (next == step + 1)
+                    awake.set(i);
+                else if (next != Long.MAX_VALUE)
+                    simulation.wakeUpAt(entity, next);
+            }
         }
         // All entities have been stepped, now update the simulation contexts
         for (SimulationContext context : contexts)

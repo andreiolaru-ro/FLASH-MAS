@@ -171,6 +171,8 @@ public class ForagingContext extends SimulationContext.BaseContext
                 double reward = (double) food.getLevel() / intents.size();
                 for (LoadIntent intent : intents) {
                     pendingRewards.merge(intent.agent, reward, Double::sum);
+                    if (simulation != null)
+                        simulation.wakeUp(intent.agent.getEntityName());
                 }
             }
         }

@@ -50,6 +50,7 @@ public class AgentManagementContext extends BaseContext
                 simulation.notifyEntityRemoved(target);
                 // Queue destroy event for delivery via sendEvents
                 pendingDestroyEvents.add(target);
+                simulation.wakeUp(target.getEntityName());
             } else {
                 le("Invalid action", action.getActionData().get(BaseActionData.ACTION.s()));
             }

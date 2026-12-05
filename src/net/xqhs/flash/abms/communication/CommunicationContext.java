@@ -89,6 +89,8 @@ public abstract class CommunicationContext extends SimulationContext.BaseContext
 
 	protected void deliverToEntity(String entityName, AgentWave wave) {
 		pendingWaveEvents.computeIfAbsent(entityName, k -> new ArrayList<>()).add(wave);
+		if (simulation != null)
+			simulation.wakeUp(entityName);
 	}
 
 	@SuppressWarnings({ "unchecked", "rawtypes" })

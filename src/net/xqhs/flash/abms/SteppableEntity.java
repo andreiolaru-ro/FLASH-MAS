@@ -7,6 +7,10 @@ public interface SteppableEntity extends Agent {
 
 	void step();
 
+	default long nextStep(long step) {
+		return step + 1;
+	}
+
 	default boolean startSuspended() {
 		return start();
 	}
