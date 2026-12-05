@@ -224,10 +224,11 @@ public interface Loader<T extends Entity<?>> {
 	 *            <code>given_cp</code> is <code>null</code>). When attempting to use it as a package name,
 	 *            {@link #toPackageName(String)} is used.
 	 * @param lower_name
-	 *            - the upper name in the kind hierarchy of the entity (can be <code>null</code>). When attempting to
+	 *            - the lower name in the kind hierarchy of the entity (can be <code>null</code>). When attempting to
 	 *            use it as a package name, {@link #toPackageName(String)} is used.
 	 * @param entity
-	 *            - the name of the entity for which a class is searched (should not be <code>null</code>).
+	 *            - the name of the entity for which a class is searched. Must be not <code>null</code>
+	 *            only if <code>given_cp</code> is not given / not found.
 	 * @param checkedPaths
 	 *            - a {@link List} in which all checked paths will be added (checked paths are classpaths where the
 	 *            class have been searched).
@@ -251,11 +252,23 @@ public interface Loader<T extends Entity<?>> {
 	 *      underscores.
 	 *
 	 * @param packages
+	 *	- a list of packages in which to search (can be <code>null</code>). Dots in package names are
+	 * 	replaced by slashes.
 	 * @param given_cp
+	 *	- a path or a file name that may be given directly (can be <code>null</code>). It is also searched
+	 *	in the list of packages and in each source directory.
 	 * @param upper_name
+	 *	- the upper name in the kind hierarchy of the entity. Must be not <code>null</code> only if
+	 *	<code>given_cp</code> is not given / not found.
 	 * @param lower_name
+	 *	- the lower name in the kind hierarchy of the entity (can be <code>null</code>). When used as a
+	 *	package name, {@link #toPackageName(String)} is used.
 	 * @param entity
+	 *	- the name of the entity for which the item is searched. Must be not <code>null</code> only if
+	 *	<code>given_cp</code> is not given / not found.
 	 * @param checkedPaths
+	 *	- output parameter: if not <code>null</code>, it is cleared and filled with all the paths that were
+	 *	checked, in order.
 	 * @return the path to the first file found, if any; <code>null</code> otherwise.
 	 */
 	static String autoFind(List<String> packages, String given_cp, String upper_name, String lower_name, String entity,
@@ -298,17 +311,41 @@ public interface Loader<T extends Entity<?>> {
 
 	/**
 	 * Reunites the functionality of {@link #autoFind(ClassFactory, List, String, String, String, String, List)} and
-	 * {@link #autoFind(ClassFactory, List, String, String, String, String, List)}.
+	 * {@link #autoFind(List, String, String, String, String, List)}.
+	 * <p>
+	 *  If <code>given_cp</code> is given, it is searched as such and then prefixed by each of the given packages (and,
+	 *  for files, also by each source directory). If it is not found, or not given, the method assembles names from
+	 * 	<code>upper_name</code>, <code>lower_name</code> and <code>entity</code> and searches them in the given packages,
+	 * 	the root package and the core package.
 	 *
 	 * @param given_packages
+	 *	- packages in which to search (can be <code>null</code>). They are also used as roots when
+	 * 	assembling names.
 	 * @param given_cp
+	 *	- the path given by the user (can be <code>null</code>). If <code>null</code>, no paths are built
+	 * 	from it.
 	 * @param upper_name
+	 *	- the upper name in the kind hierarchy of the entity. Must be not <code>null</code> only if
+	 *	<code>given_cp</code> is not given / not found; otherwise it can be <code>null</code>. When used as
+	 *	a package name, {@link #toPackageName(String)} is used.
 	 * @param lower_name
+	 *	- the lower name in the kind hierarchy of the entity (can be <code>null</code>). When used as a
+	 *	package name, {@link #toPackageName(String)} is used.
 	 * @param entity
+	 *	- the name of the entity for which the item is searched. Must be not <code>null</code> only if
+	 *	<code>given_cp</code> is not given / not found.
 	 * @param checkedPaths
+	 *	- output parameter: if not <code>null</code>, it is cleared and filled with all the paths that were
+	 *	checked, in order.
 	 * @param searchType
+	 *	- whether to search for a class ({@link SearchItemType#CLASS}, with <code>.</code> as delimiter and
+	 *	also searching for inner classes) or for a file ({@link SearchItemType#FILE}, with <code>/</code>
+	 *	as delimiter).
 	 * @param others
-	 * @return the found path.
+	 *	- other relevant objects, passed to {@link #loadCheck(String, SearchItemType, Object...)}.
+	 *	Currently, the {@link ClassFactory} to use when searching for classes.
+	 * @return the first path that was found (using the delimiter corresponding to <code>searchType</code>), or
+	 * <code>null</code> if nothing was found.
 	 */
 	static String autoFind(List<String> given_packages, String given_cp, String upper_name, String lower_name,
 			String entity, List<String> checkedPaths, SearchItemType searchType, Object... others) {
