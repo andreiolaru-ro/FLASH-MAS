@@ -253,7 +253,7 @@ public class LocalPylon extends DefaultPylonImplementation implements RunnableEn
 	 * Attempts delivery of a wave to all its destinations.
 	 * 
 	 * For a multicast {@link AgentWave}, the destinations are read from
-	 * COMPLETE_DESTINATION. The current destination are read with {@link AgentWave#getFirstDestinationElement()}
+	 * {@link AgentWave#COMPLETE_DESTINATION}. The current destination are read with {@link AgentWave#getFirstDestinationElement()}
 	 * and the wave is sent to each {@link WaveReceiver}, if they exist.
 	 * 
 	 * After each delivery attempt, the next wave is advanced with
