@@ -191,14 +191,11 @@ public class DeploymentConfiguration extends MultiTreeMap {
 			return this.name().toLowerCase().replace("_", "-");
 		}
 	}
+
 	/**
-	 * The last auto_names value that was processed.
+	 * The hash length for each type in the auto_names value.
 	 */
-	private static String					parsedAutoNames;
-	/**
-	 * The hash length for each type in {@link #parsedAutoNames}.
-	 */
-	private static Map<String, Integer>	autoNamesHashLengths;
+	private static final Map<String, Integer>	autoNames	= new HashMap<>();
 	/**
 	 * Local IDs of default created entities.
 	 */
@@ -276,6 +273,7 @@ public class DeploymentConfiguration extends MultiTreeMap {
 	 * The default configuration. Only single values can be added here at this time.
 	 */
 	public DeploymentConfiguration() {
+		autoNames.clear(); // values from a previous configuration must not be kept
 		// deployment node
 		MultiTreeMap deploymentCat = this.addSingleTreeGet(CategoryName.DEPLOYMENT.s(), new MultiTreeMap());
 		MultiTreeMap deployment = new MultiTreeMap();
@@ -801,11 +799,13 @@ public class DeploymentConfiguration extends MultiTreeMap {
 			else
 				childEntities.add(child);
 		}
-		
 		// get the node's name or create it according to the child's category / entity; add to entity list
 		// is here in order to be after checking subordinate parameter nodes (for name or name parts)
 		integrateName(nodeTree, catName, catTree, rootTree, autoCreated, name_ids, log);
-		
+		// auto_names from the XML file must be processed before the child entities
+		if(CategoryName.DEPLOYMENT.equals(category))
+			processAutoNames(nodeTree.getFirstValue(CategoryName.AUTO_NAMES.s()));
+
 		for(XMLNode child : childEntities) {
 			// node must be integrated as a different entity
 			String childCatName = getXMLNodeCategory(child);
@@ -910,6 +910,10 @@ public class DeploymentConfiguration extends MultiTreeMap {
 			// End of issue #69
 			
 			if(isCategoryDefinition(a)) {
+				// process previously completed categories
+				if(!context.isEmpty() && CategoryName.AUTO_NAMES.s().equals(context.peek().category))
+					processAutoNames(rootTree.getDeepValue(CategoryName.DEPLOYMENT.s(), null,
+							CategoryName.AUTO_NAMES.s()));
 				// get category
 				String catName = getCategoryName(a);
 				CategoryName category = CategoryName.byName(getCategoryName(a));
@@ -1227,30 +1231,28 @@ public class DeploymentConfiguration extends MultiTreeMap {
 	}
 
 	/**
-	 * Returns the hash length for each type in the auto_names value. The value is processed again only if it changes.
+	 * Fills {@link #autoNames} with the hash length for each type in the auto_names value. A number applies to all the
+	 * types before it that have no length yet; types with no number after them get
+	 * {@link #AUTO_NAME_DEFAULT_HASH_LENGTH}.
 	 *
 	 * @param setting
-	 *            - the auto_names value.
-	 * @return the correspondence between types and hash lengths.
+	 *            - the auto_names value (e.g. "all:0:agent:5:pylon:node"); if <code>null</code>, nothing changes.
 	 */
-	protected static synchronized Map<String, Integer> getAutoNamesHashLengths(String setting) {
-		if(setting.equals(parsedAutoNames))
-			return autoNamesHashLengths;
-		Map<String, Integer> hashLengths = new HashMap<>();
+	protected static void processAutoNames(String setting) {
+		if(setting == null)
+			return;
+		autoNames.clear();
 		List<String> types = new LinkedList<>();
 		for(String part : setting.split(AUTO_NAMES_SEPARATOR))
 			if(part.matches("[0-9]+")) {
 				for(String type : types)
-					hashLengths.put(type, Integer.valueOf(part));
+					autoNames.put(type, Integer.valueOf(part));
 				types.clear();
 			}
 			else
 				types.add(part);
 		for(String type : types) // types with no number after them
-			hashLengths.put(type, Integer.valueOf(AUTO_NAME_DEFAULT_HASH_LENGTH));
-		parsedAutoNames = setting;
-		autoNamesHashLengths = hashLengths;
-		return hashLengths;
+			autoNames.put(type, Integer.valueOf(AUTO_NAME_DEFAULT_HASH_LENGTH));
 	}
 
 	/**
@@ -1275,14 +1277,10 @@ public class DeploymentConfiguration extends MultiTreeMap {
 										 Map<String, String> name_ids) {
 		// hash length for this category, from the auto_names setting; -1 if the setting does not contain it
 		int hashLength = -1;
-		String setting = rootTree.getDeepValue(CategoryName.DEPLOYMENT.s(), null, CategoryName.AUTO_NAMES.s());
-		if(setting != null) {
-			Map<String, Integer> hashLengths = getAutoNamesHashLengths(setting);
-			if(hashLengths.containsKey(categoryName))
-				hashLength = hashLengths.get(categoryName).intValue();
-			else if(hashLengths.containsKey(AUTO_NAMES_ALL))
-				hashLength = hashLengths.get(AUTO_NAMES_ALL).intValue();
-		}
+		if(autoNames.containsKey(categoryName))
+			hashLength = autoNames.get(categoryName).intValue();
+		else if(autoNames.containsKey(AUTO_NAMES_ALL))
+			hashLength = autoNames.get(AUTO_NAMES_ALL).intValue();
 
 		String base = categoryName;
 		if(name != null) { // the name is the trigger: a name is always generated
