@@ -1,4 +1,4 @@
-package net.xqhs.flash.core.util;
+package testing;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Repeatable;

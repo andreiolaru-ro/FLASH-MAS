@@ -1,9 +1,9 @@
 package test.empties;
 
 import net.xqhs.flash.core.DeploymentConfiguration.SourceFileDirectory;
-import net.xqhs.flash.core.util.ManualTest;
+import testing.ManualTest;
 import net.xqhs.flash.core.util.PlatformUtils;
-import net.xqhs.flash.core.util.TestCase;
+import testing.TestCase;
 
 /**
  * Runs empty deployments, from XML files or from the CLI.

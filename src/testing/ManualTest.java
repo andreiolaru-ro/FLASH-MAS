@@ -1,4 +1,4 @@
-package net.xqhs.flash.core.util;
+package testing;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -13,11 +13,12 @@ import net.xqhs.flash.FlashBoot;
  * <p>
  * A test case is a method annotated with {@link TestCase}, which assembles the configuration by calling
  * {@link #a(Object...)} and {@link #aif(int, Object...)}. The subclass only needs a <code>main</code> method that calls
- * {@link #run(Class, String[])}.
+ * one of the <code>run</code> methods.
  * <p>
- * The test case is chosen, in this order, from: the <code>case:name</code> CLI argument; the <code>case</code> system
- * property (<code>-Dcase=name</code>); the test case with {@link TestCase#isDefault()}; the only test case, if there is
- * only one. Otherwise, the list of available test cases is printed.
+ * The test case can be chosen from the CLI (see {@link #run(Class, String[])}) or directly from the code (see
+ * {@link #run(Class, String)}, {@link #run(Class, String, int)}, {@link #runMask(Class, String, int)}). If no test case
+ * is chosen, the test case with {@link TestCase#isDefault()} is run, or the only test case, if there is only one.
+ * Otherwise, the list of available test cases is printed.
  *
  * @author Miruna Gavrilescu
  */
@@ -98,7 +99,9 @@ public abstract class ManualTest {
     }
 
     /**
-     * Chooses a test case of the given class, runs it to assemble the configuration, and starts Flash-MAS.
+     * Runs a test case chosen from the CLI arguments. The test case is chosen, in this order, from: the
+     * <code>case:name</code> argument; the <code>case</code> system property (<code>-Dcase=name</code>); the default
+     * test case.
      *
      * @param testClass
      *            -- the class containing the test cases.
@@ -107,33 +110,93 @@ public abstract class ManualTest {
      *            the end of the configuration.
      */
     public static void run(Class<? extends ManualTest> testClass, String[] args) {
-        // find all test cases
-        Map<String, Method> methods = new LinkedHashMap<>();
-        Map<String, TestCase> cases = new LinkedHashMap<>();
-        String chosen = null;
-        for(Method method : testClass.getDeclaredMethods())
-            for(TestCase testCase : method.getAnnotationsByType(TestCase.class)) {
-                String name = testCase.name().isEmpty() ? method.getName() : testCase.name();
-                if(cases.containsKey(name))
-                    throw new IllegalStateException("Duplicate test case name: " + name);
-                methods.put(name, method);
-                cases.put(name, testCase);
-                if(testCase.isDefault()) {
-                    if(chosen != null)
-                        throw new IllegalStateException("More than one default test case: " + chosen + ", " + name);
-                    chosen = name;
-                }
-            }
-
-        // choose the test case
-        if(System.getProperty(CASE_PROPERTY) != null)
-            chosen = System.getProperty(CASE_PROPERTY);
+        String chosen = System.getProperty(CASE_PROPERTY);
         StringBuilder extraArgs = new StringBuilder();
         for(String arg : args)
             if(arg.startsWith(CASE_ARGUMENT))
                 chosen = arg.substring(CASE_ARGUMENT.length());
             else
                 extraArgs.append(" ").append(arg);
+        execute(testClass, chosen, 0, null, extraArgs.toString());
+    }
+
+    /**
+     * Runs the given test case.
+     *
+     * @param testClass
+     *            -- the class containing the test cases.
+     * @param testCase
+     *            -- the name of the test case. If <code>null</code>, the default test case is run.
+     */
+    public static void run(Class<? extends ManualTest> testClass, String testCase) {
+        execute(testClass, testCase, 0, null, "");
+    }
+
+    /**
+     * Runs the given test case, with some options added to its mask.
+     *
+     * @param testClass
+     *            -- the class containing the test cases.
+     * @param testCase
+     *            -- the name of the test case. If <code>null</code>, the default test case is run.
+     * @param addedMask
+     *            -- options to add (with OR) to the mask of the test case.
+     */
+    public static void run(Class<? extends ManualTest> testClass, String testCase, int addedMask) {
+        execute(testClass, testCase, addedMask, null, "");
+    }
+
+    /**
+     * Runs the given test case, with a mask which replaces the mask of the test case.
+     *
+     * @param testClass
+     *            -- the class containing the test cases.
+     * @param testCase
+     *            -- the name of the test case. If <code>null</code>, the default test case is run.
+     * @param mask
+     *            -- the mask to use instead of the mask of the test case.
+     */
+    public static void runMask(Class<? extends ManualTest> testClass, String testCase, int mask) {
+        execute(testClass, testCase, 0, Integer.valueOf(mask), "");
+    }
+
+    /**
+     * Finds the test case, runs it to assemble the configuration, and starts Flash-MAS.
+     *
+     * @param testClass
+     *            -- the class containing the test cases.
+     * @param testCase
+     *            -- the name of the test case. If <code>null</code>, the default test case is run.
+     * @param addedMask
+     *            -- options to add (with OR) to the mask of the test case.
+     * @param replacedMask
+     *            -- if not <code>null</code>, the mask to use instead of the mask of the test case.
+     * @param extraArgs
+     *            -- arguments to add at the end of the configuration.
+     */
+    private static void execute(Class<? extends ManualTest> testClass, String testCase, int addedMask,
+                                Integer replacedMask, String extraArgs) {
+        // find all test cases
+        Map<String, Method> methods = new LinkedHashMap<>();
+        Map<String, TestCase> cases = new LinkedHashMap<>();
+        String defaultCase = null;
+        for(Method method : testClass.getDeclaredMethods())
+            for(TestCase annotation : method.getAnnotationsByType(TestCase.class)) {
+                String name = annotation.name().isEmpty() ? method.getName() : annotation.name();
+                if(cases.containsKey(name))
+                    throw new IllegalStateException("Duplicate test case name: " + name);
+                methods.put(name, method);
+                cases.put(name, annotation);
+                if(annotation.isDefault()) {
+                    if(defaultCase != null)
+                        throw new IllegalStateException(
+                                "More than one default test case: " + defaultCase + ", " + name);
+                    defaultCase = name;
+                }
+            }
+
+        // choose the test case
+        String chosen = testCase != null ? testCase : defaultCase;
         if(chosen == null && cases.size() == 1)
             chosen = cases.keySet().iterator().next();
         if(chosen == null || !cases.containsKey(chosen)) {
@@ -147,13 +210,14 @@ public abstract class ManualTest {
         // run the test case
         try {
             ManualTest test = testClass.getDeclaredConstructor().newInstance();
-            test.test = cases.get(chosen).mask();
+            test.test = replacedMask != null ? replacedMask.intValue() : cases.get(chosen).mask() | addedMask;
             Method method = methods.get(chosen);
             method.setAccessible(true);
             method.invoke(test);
             test.config.append(extraArgs);
             String configuration = test.config.toString().trim();
-            System.out.println("Running test case [" + chosen + "] with configuration: " + configuration);
+            System.out.println("Running test case [" + chosen + "] (mask " + Integer.toBinaryString(test.test)
+                    + ") with configuration: " + configuration);
             test.start(configuration.isEmpty() ? new String[0] : configuration.split("\\s+"));
         } catch(InvocationTargetException e) {
             throw new RuntimeException("Test case " + chosen + " failed", e.getCause());

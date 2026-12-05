@@ -1,9 +1,9 @@
 package example.deployment;
 
 import net.xqhs.flash.core.DeploymentConfiguration.SourceFileDirectory;
-import net.xqhs.flash.core.util.ManualTest;
+import testing.ManualTest;
 import net.xqhs.flash.core.util.PlatformUtils;
-import net.xqhs.flash.core.util.TestCase;
+import testing.TestCase;
 
 /**
  * Use this class to start some example configurations.
@@ -110,5 +110,9 @@ public class BootExample extends ManualTest {
 	 */
 	public static void main(String[] args) {
 		run(BootExample.class, args);
+		// other ways to choose the test case directly from the code:
+		// run(BootExample.class, "explicit"); // a test case, by name
+		// run(BootExample.class, "auto", NODE); // a test case, with NODE added to its mask
+		// runMask(BootExample.class, "auto", AGENT_A | AGENT_B | WEBSOCKET_PYLON); // a test case, with another mask
 	}
 }
