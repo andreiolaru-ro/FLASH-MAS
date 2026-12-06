@@ -43,7 +43,7 @@ jobs:
             # Save the new html file name in html_file
             html_file="${file%.md}.html"
           
-            pandoc "$file" -o "$html_file" --standalone --css="style.css" --metadata title="Documentation"
+            pandoc "$file" -o "$html_file" --standalone --css="style.css" --metadata pagetitle="Documentation"
             rm "$file"
           
             # "doc/..." -> "..." (public/ contains the contents of doc/); covers .md, .pdf, javadoc
