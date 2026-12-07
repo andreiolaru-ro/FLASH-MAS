@@ -28,6 +28,7 @@ FLASH-MAS contributors:
    * Robert Osnaga <robert.osnaga@stud.acs.upb.ro>
 * Logging and EasyLog
    * Tudor Ciot <tudorciot@gmail.com>
+   * Alexia-Nicoleta Beceanu <alexia.beceanu@stud.etti.upb.ro> -- aggregated logging
 * ML model support
    * Daniel Liurcă
    * Valentin Mignot <valentin.mignot@etu.univ-nantes.fr>
@@ -44,6 +45,11 @@ FLASH-MAS contributors:
    * Monica Pricope <pricopemonica12@yahoo.com> -- WS-Regions support infrastructure
    * Gabriel Voicu <gabriel.voicu1998@gmail.com> -- HTTP-based support infrastructure
    * Mihai Stoica <mihai.stoica2205@gmail.com> -- hybrid interaction interoperability
+* Multicast support
+   * Radu-Ștefan Pelea <radu_stefan.pelea@stud.acs.upb.ro>
+   * Darius-Andrei Bodor <darius_andrei.bodor@stud.acs.upb.ro>
+   * Maria-Alexandra Lazăr <maria.lazar1905@stud.acs.upb.ro>
+   * Karina-Adriana Stăncescu <karina.stancescu@stud.acs.upb.ro>
 * Android development (currently a separate project)
    * Daniel Berbece <daniel.berbece97@gmail.com>
 * MPI and synchronous communication
@@ -67,9 +73,15 @@ FLASH-MAS contributors:
    * Alexandru Lazăr <alexandru.lazar1008@stud.acs.upb.ro> -- empty entity names
    * Patrick Burdun <patrickandreiburdun@gmail.com> -- CLI configuration
    * Raluca Ichim <raluca.ich7@gmail.com> -- testing
+   * Alexandru-Ștefan Ciolan <alexandru.ciolan@stud.etti.upb.ro> -- templates
+   * Egor Chimacovschi <egor.chimacovschi@stud.acs.upb.ro> -- empty and auto-named entities
+   * Marius Drăgan <marius.dragan1144@gmail.com> -- autofind
 * Automated testing, examples and documentation publishing
    * Mario Verșehora <marioalbert_o@yahoo.com>
    * Marius Drăgan <marius.dragan1144@gmail.com>
+   * Paraschiva-Miruna Gavrilescu <miruna.gavrilescu@yahoo.com>
+* Documentation
+   * Călin-George Miroiu <calin.miroiu09@gmail.com>
 
 This project is based on [tATAmI](https://github.com/tATAmI-Project "tATAmI repository collection"), which was developed over the years by a team consisting of:
 
