@@ -1,11 +1,13 @@
 package abms.common;
 
-import java.io.FileReader;
+import java.io.File;
 import java.io.IOException;
-import java.io.Reader;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.fasterxml.jackson.core.json.JsonReadFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
@@ -25,10 +27,22 @@ public final class JsonConfig {
         this.path = path;
     }
 
+    private static final JsonMapper JSON5_MAPPER = JsonMapper.builder()
+            .enable(JsonReadFeature.ALLOW_JAVA_COMMENTS)
+            .enable(JsonReadFeature.ALLOW_TRAILING_COMMA)
+            .enable(JsonReadFeature.ALLOW_SINGLE_QUOTES)
+            .enable(JsonReadFeature.ALLOW_UNQUOTED_FIELD_NAMES)
+            .enable(JsonReadFeature.ALLOW_NON_NUMERIC_NUMBERS)
+            .build();
+
     public static JsonConfig load(String path) {
         JSONParser parser = new JSONParser();
-        try (Reader reader = new FileReader(path)) {
-            Object parsed = parser.parse(reader);
+        try {
+            JsonNode tree = JSON5_MAPPER.readTree(new File(path));
+            if (tree == null || !tree.isObject())
+                throw new IllegalArgumentException("Top-level JSON must be an object: " + path);
+            String strictJson = JSON5_MAPPER.writeValueAsString(tree);
+            Object parsed = parser.parse(strictJson);
             if (!(parsed instanceof JSONObject))
                 throw new IllegalArgumentException("Top-level JSON must be an object: " + path);
             return new JsonConfig((JSONObject) parsed, path);
