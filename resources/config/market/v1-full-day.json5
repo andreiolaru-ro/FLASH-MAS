@@ -1,5 +1,9 @@
 {
   // McGroarty et al. (2019), Section 4 (p. 225) & Table 2 (p. 236) — v1 sequential execution (Algorithm 1), full 8.5h simulated day
+  // Proportions calibrated from Hyperliquid BTC L4 original clustering (2025-12-15, N=16,649 users, MIN_EVENTS=10):
+  //   MarketMaker 2.74% (3), LiquidityConsumer 15.63% (16), MomentumTrader 14.50% (14),
+  //   MeanReversionTrader 6.91% (7), NoiseTrader 60.21% (60)
+  // Per-agent actionProbability = Table 2 delta_tau / count to preserve Table 2 group arrival rates
   scenarioName: "market-v1-full-day",
   runs: 1,
   steps: 300000,              // Section 4: T = 300,000 periods
@@ -19,42 +23,41 @@
   agents: [
     {
       kind: "MarketMaker",
-      count: 1,               // default (not specified in paper)
-      //1 market maker scenario
+      count: 3,                        // 2.74% empirical BTC L4 share (457 / 16,649 users)
       params: {
-        actionProbability: 0.10,    // Table 2: delta_mm
-        minOrderVolume: 1,          // Table 2: v_min
-        maxOrderVolume: 200000,     // Table 2: v_max
-        oppositeSideVolume: 1,      // Table 2: v^-
-        rollingMeanPeriod: 50,      // Table 2: w (rolling mean period)
-        initialWealth: 1000000.0,   // default starting wealth for all agents (not mentioned in paper)
+        actionProbability: 0.033333,   // Table 2: 0.10 / 3
+        minOrderVolume: 1,             // Table 2: v_min
+        maxOrderVolume: 66667,         // Table 2: 200000 / 3 (preserves aggregate MM top-of-book depth)
+        oppositeSideVolume: 1,         // Table 2: v^-
+        rollingMeanPeriod: 50,         // Table 2: w (rolling mean period)
+        initialWealth: 1000000.0,      // default starting wealth for all agents (not mentioned in paper)
       },
     },
     {
       kind: "LiquidityConsumer",
-      count: 1,
+      count: 16,                       // 15.63% empirical BTC L4 share (2,603 / 16,649 users)
       params: {
-        actionProbability: 0.10,        // Table 2: delta_lc
-        minInitialOrderVolume: 1,       // Table 2: h_min
-        maxInitialOrderVolume: 100000,  // Table 2: h_max
+        actionProbability: 0.00625,    // Table 2: 0.10 / 16
+        minInitialOrderVolume: 1,      // Table 2: h_min
+        maxInitialOrderVolume: 6250,   // Table 2: 100000 / 16 (preserves aggregate LC meta-order volume)
         initialWealth: 1000000.0,
       },
     },
     {
       kind: "MomentumTrader",
-      count: 1,
+      count: 14,                       // 14.50% empirical BTC L4 share (2,414 / 16,649 users)
       params: {
-        actionProbability: 0.40,    // Table 2: delta_mt
-        rateOfChangeLag: 5,         // Table 2: n_r (ROC lag)
-        tradeEntryThreshold: 0.001, // Table 2: kappa (trade entry threshold)
+        actionProbability: 0.028571,   // Table 2: 0.40 / 14
+        rateOfChangeLag: 5,            // Table 2: n_r (ROC lag)
+        tradeEntryThreshold: 0.001,    // Table 2: kappa (trade entry threshold)
         initialWealth: 1000000.0,
       },
     },
     {
       kind: "MeanReversionTrader",
-      count: 1,
+      count: 7,                         // 6.91% empirical BTC L4 share (1,151 / 16,649 users)
       params: {
-        actionProbability: 0.40,        // Table 2: delta_mr
+        actionProbability: 0.057143,    // Table 2: 0.40 / 7
         orderVolume: 1,                 // Table 2: v_mr
         emaDiscountFactor: 0.94,        // Table 2: alpha (EMA discount factor)
         stdDevThresholdMultiplier: 2.0, // default: k (not specified in Table 2)
@@ -64,9 +67,9 @@
     },
     {
       kind: "NoiseTrader",
-      count: 1,
+      count: 60,                                  // 60.21% empirical BTC L4 share (10,024 / 16,649 users)
       params: {
-        actionProbability: 0.75,                  // Table 2: delta_nt
+        actionProbability: 0.0125,                // Table 2: 0.75 / 60
         buyOrSellProbability: 0.5,                // Table 2: Buy or sell probability
         marketOrderProbability: 0.03,             // Table 2: lambda_m
         limitOrderProbability: 0.54,              // Table 2: lambda_l
