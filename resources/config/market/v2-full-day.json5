@@ -1,0 +1,88 @@
+{
+  // McGroarty et al. (2019), Section 4 (p. 225) & Table 2 (p. 236) — v2 synchronous batched FLASH-MAS execution, full 8.5h simulated day
+  scenarioName: "market-v2-full-day",
+  runs: 1,
+  steps: 300000,              // Section 4: T = 300,000 periods
+  baseSeed: 42,
+  logLevel: "ERROR",
+
+  market: {
+    initialPrice: 100.0,      // Table 2: Initial Price
+    initialSpread: 0.05,      // Table 2: Initial Spread
+    tickSize: 0.01,           // Table 2: Tick Size
+    initialDepthLevels: 10,   // default (not specified in paper)
+    /*depth is how many buy vs sell levels there are in the book*/
+    initialLevelVolume: 100,  // default (not specified in paper)
+    /*volume (100) is how many units are to waiting to be bought or sold (100)*/
+  },
+
+  agents: [
+    {
+      kind: "MarketMaker",
+      count: 1,               // default (not specified in paper)
+      //1 market maker scenario
+      params: {
+        actionProbability: 0.10,    // Table 2: delta_mm
+        minOrderVolume: 1,          // Table 2: v_min
+        maxOrderVolume: 200000,     // Table 2: v_max
+        oppositeSideVolume: 1,      // Table 2: v^-
+        rollingMeanPeriod: 50,      // Table 2: w (rolling mean period)
+        initialWealth: 1000000.0,   // default starting wealth for all agents (not mentioned in paper)
+      },
+    },
+    {
+      kind: "LiquidityConsumer",
+      count: 1,
+      params: {
+        actionProbability: 0.10,        // Table 2: delta_lc
+        minInitialOrderVolume: 1,       // Table 2: h_min
+        maxInitialOrderVolume: 100000,  // Table 2: h_max
+        initialWealth: 1000000.0,
+      },
+    },
+    {
+      kind: "MomentumTrader",
+      count: 1,
+      params: {
+        actionProbability: 0.40,    // Table 2: delta_mt
+        rateOfChangeLag: 5,         // Table 2: n_r (ROC lag)
+        tradeEntryThreshold: 0.001, // Table 2: kappa (trade entry threshold)
+        initialWealth: 1000000.0,
+      },
+    },
+    {
+      kind: "MeanReversionTrader",
+      count: 1,
+      params: {
+        actionProbability: 0.40,        // Table 2: delta_mr
+        orderVolume: 1,                 // Table 2: v_mr
+        emaDiscountFactor: 0.94,        // Table 2: alpha (EMA discount factor)
+        stdDevThresholdMultiplier: 2.0, // default: k (not specified in Table 2)
+        stdDevWindowSize: 50,           // default: window for sigma_t (not specified in Table 2)
+        initialWealth: 1000000.0,
+      },
+    },
+    {
+      kind: "NoiseTrader",
+      count: 1,
+      params: {
+        actionProbability: 0.75,                  // Table 2: delta_nt
+        buyOrSellProbability: 0.5,                // Table 2: Buy or sell probability
+        marketOrderProbability: 0.03,             // Table 2: lambda_m
+        limitOrderProbability: 0.54,              // Table 2: lambda_l
+        cancelOrderProbability: 0.43,             // Table 2: lambda_c
+        marketOrderSizeMean: 7.0,                 // Table 2: mu_mo
+        marketOrderSizeStdDev: 0.1,               // Table 2: sigma_mo
+        limitOrderSizeMean: 8.0,                  // Table 2: mu_lo
+        limitOrderSizeStdDev: 0.7,                // Table 2: sigma_lo
+        offSpreadMinRelativePrice: 0.005,         // Table 2: xmin_offspr
+        offSpreadPowerLawExponent: 2.72,          // Table 2: beta_offspr
+        crossingLimitOrderProbability: 0.003,     // Table 2: lambda_crs
+        insideSpreadLimitOrderProbability: 0.098, // Table 2: lambda_inspr
+        spreadLimitOrderProbability: 0.173,       // Table 2: lambda_spr
+        offSpreadLimitOrderProbability: 0.726,    // Table 2: lambda_offspr
+        initialWealth: 1000000.0,
+      },
+    },
+  ],
+}
