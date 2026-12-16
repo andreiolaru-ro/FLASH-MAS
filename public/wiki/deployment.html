@@ -118,11 +118,12 @@ of nested entities and other items, with the root in the
 using FLASH-MAS.</p>
 <h3 id="configuration">Configuration</h3>
 <p>The deployment configuration can be specified via a scenario XML file
-and/or via the CLI arguments. The information is gathered in a
-<code>DeploymentConfiguration</code> instance, which is a
-<code>MultiTreeMap</code> (see the class in the project). The
-information in the deployment configuration is organized on two main
-nodes:</p>
+and/or via the CLI arguments. The information is gathered in a <a
+href="../javadoc/net/xqhs/flash/core/DeploymentConfiguration.html"><code>DeploymentConfiguration</code></a>
+instance, which is a <a
+href="../javadoc/net/xqhs/flash/core/util/MultiTreeMap.html"><code>MultiTreeMap</code></a>
+(see the class in the project). The information in the deployment
+configuration is organized on two main nodes:</p>
 <ul>
 <li>in the <code>deployment</code> node, the hierarchical structure of
 the entities is retained</li>
@@ -188,19 +189,35 @@ Each category then contains keys for the <em>name</em> of each entity
 parameters) keys for each subordinate category, and so on.</p>
 <p>All entities are described via key-value pairs (called
 <em>parameters</em>). Some entities have some predefined keys.</p>
-<p>The pre-defined items are defined in <code>CategoryName</code>. In
-principle, they are</p>
+<p>The pre-defined items are defined in <a
+href="../javadoc/net/xqhs/flash/core/CategoryName.html"><code>CategoryName</code></a>.
+In principle, they are</p>
 <ul>
-<li>the pre-defined entities (deployment, node, pylon, agent,
-shard)</li>
+<li>the pre-defined entities (<a
+href="../javadoc/net/xqhs/flash/core/CategoryName.html#DEPLOYMENT">deployment</a>,
+<a
+href="../javadoc/net/xqhs/flash/core/CategoryName.html#NODE">node</a>,
+<a
+href="../javadoc/net/xqhs/flash/core/CategoryName.html#PYLON">pylon</a>,
+<a
+href="../javadoc/net/xqhs/flash/core/CategoryName.html#AGENT">agent</a>,
+<a
+href="../javadoc/net/xqhs/flash/core/CategoryName.html#SHARD">shard</a>)</li>
 <li>settings:
 <ul>
-<li>the <code>deployment_file</code></li>
-<li>the <code>schema</code></li>
-<li>the list of available <code>packages</code> (see <a
-href="loading.html">loading</a>)</li>
-<li>the load order (see <a href="loading.html">loading</a>)</li>
-<li>available loaders (see <a href="loading.html">loading</a>)</li>
+<li>the <a
+href="../javadoc/net/xqhs/flash/core/CategoryName.html#DEPLOYMENT_FILE"><code>deployment_file</code></a></li>
+<li>the <a
+href="../javadoc/net/xqhs/flash/core/CategoryName.html#SCHEMA"><code>schema</code></a></li>
+<li>the list of available <a
+href="../javadoc/net/xqhs/flash/core/CategoryName.html#PACKAGE"><code>packages</code></a>
+(see <a href="loading.html">loading</a>)</li>
+<li>the <a
+href="../javadoc/net/xqhs/flash/core/CategoryName.html#LOAD_ORDER">load
+order</a> (see <a href="loading.html">loading</a>)</li>
+<li>available <a
+href="../javadoc/net/xqhs/flash/core/CategoryName.html#LOADER">loaders</a>
+(see <a href="loading.html">loading</a>)</li>
 </ul></li>
 </ul>
 <h4 id="xml">XML</h4>

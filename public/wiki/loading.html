@@ -51,7 +51,8 @@ specialized loader for JADE agents.</p>
 <h3 id="loaders">Loaders</h3>
 <p>In order to support entities which need a special means of creation
 (e.g. implementations that require that the class is produced by a
-factory), the creation process is abstracted into Loaders. It is
+factory), the creation process is abstracted into <a
+href="../javadoc/net/xqhs/flash/core/Loader.html">Loaders</a>. It is
 recommended that most entities can be loaded through
 <code>SimpleLoader</code>, which just creates a new instance of the
 entity.</p>
@@ -63,8 +64,9 @@ potentially specified by kinds (see <a href="deployment.html">Deployment
 and Configuration</a>).
 <ul>
 <li>identifying the appropriate loader, as well as the appropriate
-class, can be done using the <code>Loader.autoFind</code> static
-method</li>
+class, can be done using the <a
+href="../javadoc/net/xqhs/flash/core/Loader.html#autoFind(java.util.List,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.util.List)"><code>Loader.autoFind</code></a>
+static method</li>
 </ul></li>
 <li>loaders for an entity, applicable to its kind, will be tried in
 order.
@@ -84,16 +86,20 @@ that type of entity is otherwise specified or otherwise succeeds.</li>
 </ul></li>
 </ul></li>
 </ul>
-<p>The Node is always loaded by the NodeLoader, which also loads all
-entities specified in the initial deployment.</p>
+<p>The <a href="../javadoc/net/xqhs/flash/core/node/Node.html">Node</a>
+is always loaded by the <a
+href="../javadoc/net/xqhs/flash/core/node/NodeLoader.html">NodeLoader</a>,
+which also loads all entities specified in the initial deployment.</p>
 <h3 id="loading-and-booting-the-system">Loading and Booting the
 system</h3>
 <p>See also <a href="running.html">running</a>.</p>
-<p>Normally, a FLASH-MAS deployment is booted via the
-<code>FlashBoot</code> class, which loads the deployment configuration
-for all the local nodes and starts those nodes. Main operations related
-to loading and starting the system are performed by
-<code>NodeLoader</code> which:</p>
+<p>Normally, a FLASH-MAS deployment is booted via the <a
+href="../javadoc/net/xqhs/flash/FlashBoot.html"><code>FlashBoot</code></a>
+class, which loads the deployment configuration for all the local nodes
+and starts those nodes. Main operations related to loading and starting
+the system are performed by <a
+href="../javadoc/net/xqhs/flash/core/node/NodeLoader.html"><code>NodeLoader</code></a>
+which:</p>
 <ul>
 <li>loads the deployment configuration for all nodes declared in the
 deployment.</li>
@@ -126,8 +132,10 @@ to instantiate. This is done using <code>Loader#autoFind</code> which
 looks for a <code>classpath</code> parameter in the entity or otherwise
 tries to locate a class in the packages, according to the category and
 kind of the entity (see its documentation).</li>
-<li>when <code>Loader#load</code> is called, all the entities which form
-the context of the loaded entity are also transmitted.</li>
+<li>when <a
+href="../javadoc/net/xqhs/flash/core/Loader.html#load(net.xqhs.flash.core.util.MultiTreeMap,java.util.List,java.util.List)"><code>Loader#load</code></a>
+is called, all the entities which form the context of the loaded entity
+are also transmitted.</li>
 <li>loaded entities which are in the <em>load order</em> or direct
 children of the node in the deployment configuration are
 <code>register</code>ed with the node</li>
