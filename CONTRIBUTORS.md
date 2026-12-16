@@ -76,11 +76,10 @@ FLASH-MAS contributors:
    * Alexandru-Ștefan Ciolan <alexandru.ciolan@stud.etti.upb.ro> -- templates
    * Egor Chimacovschi <egor.chimacovschi@stud.acs.upb.ro> -- empty and auto-named entities
    * Marius Drăgan <marius.dragan1144@gmail.com> -- autofind
-* Automated testing, examples and documentation publishing
+* Documentation, Examples, Automated testing
    * Mario Verșehora <marioalbert_o@yahoo.com>
    * Marius Drăgan <marius.dragan1144@gmail.com>
    * Paraschiva-Miruna Gavrilescu <miruna.gavrilescu@yahoo.com>
-* Documentation
    * Călin-George Miroiu <calin.miroiu09@gmail.com>
 
 This project is based on [tATAmI](https://github.com/tATAmI-Project "tATAmI repository collection"), which was developed over the years by a team consisting of:
