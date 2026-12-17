@@ -1,12 +1,12 @@
-package Tiberiu.smartGrid.hybrid;
+package net.xqhs.flash.hybrid;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -21,25 +21,50 @@ import net.xqhs.flash.core.util.MultiTreeMap;
 import net.xqhs.flash.local.LocalPylon;
 
 /**
- * Support infrastructure pylon enabling transparent hybrid execution (LIVE vs. MOCKED)
- * for standard unmodified FLASH-MAS agents via {@link HybridMessagingShard}.
+ * Core FLASH-MAS support infrastructure pylon enabling transparent hybrid execution
+ * (LIVE vs. MOCKED) for unmodified FLASH-MAS agents via {@link HybridMessagingShard}.
  */
 public class HybridPylon extends LocalPylon {
 
-    /** Numerical tolerance preventing floating-point micro-jitter from waking MOCKED zones. */
-    private static final double					NUMERIC_TOLERANCE	= 0.002;
+    private double								numericTolerance			= 0.002;
+    private BehavioralEquivalenceStrategy		equivalenceStrategy			=
+            BehavioralEquivalenceStrategy.structuredAndJsonDefault(numericTolerance);
 
-    private final Set<String>					liveAgents			= new HashSet<>();
-    private final Map<String, List<String>>		outboundLogThisTick	= new HashMap<>();
+    private final Set<String>					liveAgents					= new HashSet<>();
+    private final Map<String, List<String>>		outboundLogThisTick			= new HashMap<>();
+    private final Map<String, Set<String>>		actualDestinationsThisTick	= new HashMap<>();
 
-    private BubbleContext						bubbleContext		= null;
-    private TickTraceStore						traceStore			= null;
-    private long								currentTick			= 0;
-    private boolean								hybridMode			= false;
+    private BubbleContext						bubbleContext				= null;
+    private TickTraceStore						traceStore					= null;
+    private long								currentTick					= 0;
+    private boolean								hybridMode					= false;
 
     @Override
     public boolean configure(MultiTreeMap configuration) {
         this.useThread = false;
+        if (configuration != null) {
+            if (configuration.containsKey("tolerance")) {
+                setNumericTolerance(Double.parseDouble(configuration.getSingleValue("tolerance")));
+            }
+            if (configuration.containsKey("traceFile")) {
+                try {
+                    TickTraceStore store = new TickTraceStore();
+                    store.loadFromJson(configuration.getSingleValue("traceFile"));
+                    Set<String> initLive = new HashSet<>();
+                    if (configuration.containsKey("initialLive")) {
+                        for (String item : configuration.getSingleValue("initialLive").split(",")) {
+                            String trimmed = item.trim();
+                            if (!trimmed.isEmpty()) {
+                                initLive.add(trimmed);
+                            }
+                        }
+                    }
+                    enableHybridMode(store, initLive);
+                } catch (IOException e) {
+                    le("Failed to load hybrid traceFile: " + e.getMessage());
+                }
+            }
+        }
         return super.configure(configuration);
     }
 
@@ -90,10 +115,6 @@ public class HybridPylon extends LocalPylon {
         return outboundLogThisTick.getOrDefault(agentName, Collections.emptyList());
     }
 
-    /**
-     * Advances a single agent by one logical tick by delivering a synthetic tick wave
-     * directly into its registered {@link HybridMessagingShard} receiver.
-     */
     public void stepAgent(String agentName, long tick) {
         AgentWave tickWave = new AgentWave(HybridMessagingShard.TICK_WAVE_CONTENT + ":" + tick, agentName)
                 .addSourceElements(agentName);
@@ -101,8 +122,9 @@ public class HybridPylon extends LocalPylon {
     }
 
     private WaveReceiver findReceiverForAgent(String agentName) {
-        if (messageReceivers.containsKey(agentName)) {
-            return messageReceivers.get(agentName);
+        WaveReceiver direct = messageReceivers.get(agentName);
+        if (direct != null) {
+            return direct;
         }
         for (Map.Entry<String, WaveReceiver> entry : messageReceivers.entrySet()) {
             if (agentName.equals(resolveAgentName(entry.getKey()))) {
@@ -115,19 +137,21 @@ public class HybridPylon extends LocalPylon {
     public void onTickStart(long tick) {
         this.currentTick = tick;
         this.outboundLogThisTick.clear();
+        this.actualDestinationsThisTick.clear();
 
-        if (!hybridMode || traceStore == null)
+        if (!hybridMode || traceStore == null || liveAgents.isEmpty())
             return;
 
-        List<TickTraceStore.RecordedMessage> tickMessages = traceStore.getMessagesAtTick(tick);
-        for (TickTraceStore.RecordedMessage msg : tickMessages) {
-            boolean sourceIsMocked = !liveAgents.contains(msg.source);
-            boolean destIsLive = liveAgents.contains(msg.destination);
-
-            if (sourceIsMocked && destIsLive) {
-                AgentWave syntheticWave = new AgentWave(msg.content, msg.destination)
-                        .addSourceElements(msg.source);
-                super.deliver(syntheticWave);
+        for (String liveDest : liveAgents) {
+            List<TickTraceStore.RecordedMessage> incoming =
+                    traceStore.getIncomingMessagesForAgent(liveDest, tick);
+            for (int i = 0; i < incoming.size(); i++) {
+                TickTraceStore.RecordedMessage msg = incoming.get(i);
+                if (!liveAgents.contains(msg.source)) {
+                    AgentWave syntheticWave = new AgentWave(msg.content, msg.destination)
+                            .addSourceElements(msg.source);
+                    super.deliver(syntheticWave);
+                }
             }
         }
     }
@@ -173,21 +197,23 @@ public class HybridPylon extends LocalPylon {
             return true;
         }
 
-        // Record actual outbound payload for behavioral realignment checkpointing
-        outboundLogThisTick.computeIfAbsent(source, k -> new ArrayList<>())
-                .add(wave.getContent());
+        String actualContent = wave.getContent();
+        outboundLogThisTick.computeIfAbsent(source, k -> new ArrayList<>(4))
+                .add(actualContent);
+        if (dest != null) {
+            actualDestinationsThisTick.computeIfAbsent(source, k -> new HashSet<>())
+                    .add(dest);
+        }
 
-        // Case 1: LIVE -> LIVE (standard delivery)
+        // Case 1: LIVE -> LIVE
         if (liveAgents.contains(dest)) {
             return super.deliver(wave);
         }
 
-        // Case 2: LIVE -> MOCKED (verify conformity against the historical baseline trace)
+        // Case 2: LIVE -> MOCKED
         Optional<TickTraceStore.RecordedMessage> recordedOpt = traceStore.findMessage(currentTick, source, dest);
-        String actualContent = wave.getContent();
-
         boolean matchesRecording = recordedOpt.isPresent()
-                && isBehaviorallyEquivalent(recordedOpt.get().content, actualContent);
+                && equivalenceStrategy.areEquivalent(recordedOpt.get().content, actualContent);
 
         if (matchesRecording) {
             return true;
@@ -203,45 +229,51 @@ public class HybridPylon extends LocalPylon {
     }
 
     /**
-     * Compares two structured pipe-delimited payloads (e.g., {@code CLEAR|0.251} vs {@code CLEAR|0.250})
-     * using exact symbolic token matching and a bounded numerical deadband {@link #NUMERIC_TOLERANCE}.
+     * Detects causal omission divergence: if a LIVE agent remained silent toward a MOCKED
+     * destination that received a message from it in the baseline trace at {@code tick},
+     * reports a divergence so the MOCKED destination is promoted and updated.
      */
-    private boolean isBehaviorallyEquivalent(String recorded, String actual) {
-        if (Objects.equals(recorded, actual))
-            return true;
-        if (recorded == null || actual == null)
-            return false;
-
-        String[] recTokens = recorded.split("\\|");
-        String[] actTokens = actual.split("\\|");
-        if (recTokens.length != actTokens.length)
-            return false;
-
-        for (int i = 0; i < recTokens.length; i++) {
-            if (recTokens[i].equals(actTokens[i]))
-                continue;
-            try {
-                double v1 = Double.parseDouble(recTokens[i]);
-                double v2 = Double.parseDouble(actTokens[i]);
-                if (Math.abs(v1 - v2) > NUMERIC_TOLERANCE) {
-                    return false;
-                }
-            } catch (NumberFormatException e) {
-                return false;
+    public void checkOmittedMessagesForLiveAgent(String liveSource, long tick) {
+        if (!hybridMode || traceStore == null || bubbleContext == null)
+            return;
+        Set<String> sentDests = actualDestinationsThisTick.getOrDefault(liveSource, Collections.emptySet());
+        for (TickTraceStore.RecordedMessage msg : traceStore.getMessagesAtTick(tick)) {
+            if (liveSource.equals(msg.source) && !liveAgents.contains(msg.destination)
+                    && !sentDests.contains(msg.destination)) {
+                AgentWave omissionNotice = new AgentWave("__OMITTED__", msg.destination)
+                        .addSourceElements(liveSource);
+                bubbleContext.reportDivergence(liveSource, msg.destination, tick, omissionNotice);
             }
         }
-        return true;
     }
 
     private String resolveAgentName(String rawAddress) {
         if (rawAddress == null)
             return null;
-        String[] parts = rawAddress.split("/");
-        for (String part : parts) {
-            if (part.startsWith("Prosumer_") || part.startsWith("Aggregator_")) {
-                return part;
-            }
+        int lastSlash = rawAddress.lastIndexOf('/');
+        if (lastSlash < 0) {
+            return rawAddress;
         }
-        return parts[parts.length - 1];
+        int end = rawAddress.length();
+        while (lastSlash >= 0) {
+            String segment = rawAddress.substring(lastSlash + 1, end);
+            if (!segment.isEmpty() && !segment.equals("local") && !segment.equals("node") && !segment.equals("hybrid")) {
+                return segment;
+            }
+            end = lastSlash;
+            lastSlash = rawAddress.lastIndexOf('/', end - 1);
+        }
+        return rawAddress.substring(0, end);
+    }
+
+    public void setEquivalenceStrategy(BehavioralEquivalenceStrategy strategy) {
+        if (strategy != null) {
+            this.equivalenceStrategy = strategy;
+        }
+    }
+
+    public void setNumericTolerance(double numericTolerance) {
+        this.numericTolerance = numericTolerance;
+        this.equivalenceStrategy = BehavioralEquivalenceStrategy.structuredAndJsonDefault(numericTolerance);
     }
 }

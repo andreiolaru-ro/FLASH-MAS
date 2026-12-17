@@ -1,0 +1,41 @@
+<deployment>
+    <node name="smartgrid_node">
+        <pylon name="local" kind="local" />
+
+        <agent name="Prosumer_Zone_A_0" classpath="Tiberiu.smartGrid.hybrid.ProsumerAgent">
+            <customerId>1</customerId>
+            <aggregator>Aggregator_Zone_A</aggregator>
+            <perturbation>EV_SURGE</perturbation>
+        </agent>
+        <agent name="Prosumer_Zone_A_1" classpath="Tiberiu.smartGrid.hybrid.ProsumerAgent">
+            <customerId>2</customerId>
+            <aggregator>Aggregator_Zone_A</aggregator>
+            <perturbation>NONE</perturbation>
+        </agent>
+        <agent name="Aggregator_Zone_A" classpath="Tiberiu.smartGrid.hybrid.AggregatorAgent">
+            <localProsumers>Prosumer_Zone_A_0,Prosumer_Zone_A_1</localProsumers>
+            <neighbors>Aggregator_Zone_B</neighbors>
+        </agent>
+
+        <agent name="Prosumer_Zone_B_0" classpath="Tiberiu.smartGrid.hybrid.ProsumerAgent">
+            <customerId>3</customerId>
+            <aggregator>Aggregator_Zone_B</aggregator>
+            <perturbation>NONE</perturbation>
+        </agent>
+        <agent name="Prosumer_Zone_B_1" classpath="Tiberiu.smartGrid.hybrid.ProsumerAgent">
+            <customerId>4</customerId>
+            <aggregator>Aggregator_Zone_B</aggregator>
+            <perturbation>NONE</perturbation>
+        </agent>
+        <agent name="Aggregator_Zone_B" classpath="Tiberiu.smartGrid.hybrid.AggregatorAgent">
+            <localProsumers>Prosumer_Zone_B_0,Prosumer_Zone_B_1</localProsumers>
+            <neighbors>Aggregator_Zone_A</neighbors>
+        </agent>
+
+        <agent name="Timekeeper" classpath="Tiberiu.smartGrid.hybrid.TimekeeperAgent">
+            <maxTicks>48</maxTicks>
+            <tickIntervalMs>25</tickIntervalMs>
+            <participants>Prosumer_Zone_A_0,Prosumer_Zone_A_1,Aggregator_Zone_A,Prosumer_Zone_B_0,Prosumer_Zone_B_1,Aggregator_Zone_B</participants>
+        </agent>
+    </node>
+</deployment>

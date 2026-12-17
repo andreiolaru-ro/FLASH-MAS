@@ -1,4 +1,4 @@
-package Tiberiu.smartGrid.hybrid;
+package net.xqhs.flash.hybrid;
 
 import java.util.ArrayDeque;
 import java.util.Deque;

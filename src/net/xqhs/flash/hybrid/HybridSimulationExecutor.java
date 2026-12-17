@@ -1,4 +1,4 @@
-package Tiberiu.smartGrid.hybrid;
+package net.xqhs.flash.hybrid;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -14,14 +14,18 @@ import net.xqhs.flash.core.agent.AgentWave;
 import net.xqhs.flash.core.recorder.RecorderService;
 
 /**
- * External tick-based simulation executor managing the dynamic execution bubble.
+ * Generic tick-based simulation executor managing dynamic execution bubbles
+ * on top of {@link HybridPylon}.
  * <p>
  * Drives standard {@link Agent} instances synchronously through {@link HybridPylon},
- * consumes divergence notifications from {@link BubbleContext} to run an incremental catch-up
- * sub-executor when MOCKED agents are promoted to LIVE, and contracts the execution bubble
- * via {@link BehavioralRealignmentDetector} upon behavioral realignment.
+ * consumes value, structural, and omitted-message divergence notifications from
+ * {@link BubbleContext} to run an incremental catch-up sub-executor when MOCKED
+ * agents are promoted to LIVE, and contracts the execution bubble via
+ * {@link BehavioralRealignmentDetector} upon behavioral realignment.
  */
 public class HybridSimulationExecutor {
+
+    private static final String						OMITTED_WAVE_MARKER	= "__OMITTED__";
 
     private final HybridPylon						pylon;
     private final Map<String, Agent>				allAgents			= new LinkedHashMap<>();
@@ -30,23 +34,23 @@ public class HybridSimulationExecutor {
     private final boolean							hybridEnabled;
 
     private BubbleContext							bubbleContext		= null;
-
-    /** Evaluates behavioral realignment using 4-tick sliding window checkpointing and 99.0% embedding similarity. */
-    private final BehavioralRealignmentDetector		realignmentDetector	=
-            new BehavioralRealignmentDetector(6, 0.995);
-
-    /** Tracks the latest logical tick up to which each agent's internal state is synchronized. */
+    private final BehavioralRealignmentDetector		realignmentDetector;
     private final Map<String, Long>					lastSimulatedTick	= new HashMap<>();
 
-    /** Telemetry metrics collected across the simulation timeline. */
     private final List<Integer>						liveCountHistory	= new ArrayList<>();
     private long									catchUpTimeNanos	= 0L;
     private long									totalStepsExecuted	= 0L;
 
     public HybridSimulationExecutor(HybridPylon pylon, TickTraceStore traceStore, boolean hybridEnabled) {
+        this(pylon, traceStore, hybridEnabled, 6, 0.995);
+    }
+
+    public HybridSimulationExecutor(HybridPylon pylon, TickTraceStore traceStore, boolean hybridEnabled,
+                                    int realignmentWindow, double realignmentThreshold) {
         this.pylon = pylon;
         this.traceStore = traceStore;
         this.hybridEnabled = hybridEnabled;
+        this.realignmentDetector = new BehavioralRealignmentDetector(realignmentWindow, realignmentThreshold);
     }
 
     public void setBubbleContext(BubbleContext context) {
@@ -60,6 +64,7 @@ public class HybridSimulationExecutor {
     public void runSimulation(long maxTicks, Set<String> initialLiveAgents) {
         liveCountHistory.clear();
         lastSimulatedTick.clear();
+        pinnedLiveAgents.clear();
         catchUpTimeNanos = 0L;
         totalStepsExecuted = 0L;
 
@@ -109,9 +114,12 @@ public class HybridSimulationExecutor {
             pylon.stepAgent(agentName, tick);
             lastSimulatedTick.put(agentName, tick);
             totalStepsExecuted++;
+            if (hybridEnabled) {
+                pylon.checkOmittedMessagesForLiveAgent(agentName, tick);
+            }
         }
 
-        // 3. Drain divergence notifications from BubbleContext and process cascading promotions
+        // 3. Drain divergence notifications (value, structural, or omitted) and process cascading promotions
         List<BubbleContext.DivergenceRecord> divergences =
                 bubbleContext != null ? bubbleContext.drainDivergences() : Collections.emptyList();
 
@@ -125,7 +133,7 @@ public class HybridSimulationExecutor {
                 pylon.promoteAgent(div.targetMockedAgent);
                 realignmentDetector.resetAgent(div.targetMockedAgent);
 
-                // Inject current-tick baseline messages from still-MOCKED senders (safe with Aggregator's per-sender map)
+                // Inject current-tick baseline messages from still-MOCKED senders
                 for (TickTraceStore.RecordedMessage msg : traceStore.getIncomingMessagesForAgent(div.targetMockedAgent, tick)) {
                     if (!pylon.isLive(msg.source) && !msg.source.equals(div.sourceAgent)) {
                         AgentWave currentTickWave = new AgentWave(msg.content, div.targetMockedAgent)
@@ -134,14 +142,17 @@ public class HybridSimulationExecutor {
                     }
                 }
 
-                // Deliver the triggering divergent wave and advance the newly promoted agent at the current tick
+                // Deliver the triggering divergent wave (unless it was an omission notice) and step the promoted agent
                 Agent promoted = allAgents.get(div.targetMockedAgent);
                 if (promoted != null) {
-                    pylon.deliver(div.triggeringWave);
+                    if (!OMITTED_WAVE_MARKER.equals(div.triggeringWave.getContent())) {
+                        pylon.deliver(div.triggeringWave);
+                    }
                     if (lastSimulatedTick.getOrDefault(div.targetMockedAgent, -1L) < tick) {
                         pylon.stepAgent(div.targetMockedAgent, tick);
                         lastSimulatedTick.put(div.targetMockedAgent, tick);
                         totalStepsExecuted++;
+                        pylon.checkOmittedMessagesForLiveAgent(div.targetMockedAgent, tick);
                     }
                 }
             }
@@ -169,6 +180,10 @@ public class HybridSimulationExecutor {
             agent.start();
         }
 
+        if (agent instanceof HybridAwareAgent) {
+            ((HybridAwareAgent) agent).setCatchUpReplayMode(true);
+        }
+
         long startTick = lastSimulatedTick.getOrDefault(agentName, -1L) + 1L;
         for (long pastTick = startTick; pastTick < targetTick; pastTick++) {
             List<TickTraceStore.RecordedMessage> incoming =
@@ -181,11 +196,15 @@ public class HybridSimulationExecutor {
             lastSimulatedTick.put(agentName, pastTick);
             totalStepsExecuted++;
         }
+
+        if (agent instanceof HybridAwareAgent) {
+            ((HybridAwareAgent) agent).setCatchUpReplayMode(false);
+        }
     }
 
     private void evaluateBubbleContraction(long tick) {
         for (String agentName : new ArrayList<>(pylon.getLiveAgents())) {
-            if (pinnedLiveAgents.contains(agentName) || agentName.startsWith("Aggregator_"))
+            if (pinnedLiveAgents.contains(agentName))
                 continue;
 
             List<String> actualPayloads = pylon.getOutboundPayloadsForAgent(agentName);

@@ -1,4 +1,4 @@
-package Tiberiu.smartGrid.hybrid;
+package net.xqhs.flash.hybrid;
 
 import net.xqhs.flash.core.agent.AgentWave;
 import net.xqhs.flash.local.LocalPylon.SimpleLocalMessaging;
@@ -10,14 +10,11 @@ import net.xqhs.flash.local.LocalPylon.SimpleLocalMessaging;
  */
 public class HybridMessagingShard extends SimpleLocalMessaging {
 
-    private static final long serialVersionUID = 1L;
+    private static final long	serialVersionUID	= 1L;
 
     /** Wave content reserved for external tick advancement. */
-    public static final String TICK_WAVE_CONTENT = "__HYBRID_TICK__";
+    public static final String	TICK_WAVE_CONTENT	= "__HYBRID_TICK__";
 
-    /**
-     * Pushes an external tick trigger into the host agent via its standard {@code postAgentEvent} hook.
-     */
     public void triggerStep(long tick) {
         if (getAgent() != null) {
             AgentWave tickWave = new AgentWave(TICK_WAVE_CONTENT + ":" + tick, getAgentAddress());

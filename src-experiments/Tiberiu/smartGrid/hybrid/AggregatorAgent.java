@@ -2,10 +2,14 @@ package Tiberiu.smartGrid.hybrid;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import net.xqhs.flash.core.DeploymentConfiguration;
 import net.xqhs.flash.core.Entity;
@@ -18,39 +22,107 @@ import net.xqhs.flash.core.shard.AgentShardDesignation.StandardAgentShard;
 import net.xqhs.flash.core.support.MessagingShard;
 import net.xqhs.flash.core.support.PylonProxy;
 import net.xqhs.flash.core.util.MultiTreeMap;
+import net.xqhs.flash.hybrid.HybridAwareAgent;
+import net.xqhs.flash.hybrid.HybridMessagingShard;
 
 /**
- * Standard FLASH-MAS local microgrid market clearing agent.
- * Aggregates prosumer bids and asks within its assigned neighborhood zone, broadcasts
- * local clearing prices, and propagates excess imbalance requests to neighboring zone
- * aggregators when local thresholds are exceeded.
+ * Local double-auction market clearing aggregator agent for a microgrid zone.
+ * <p>
+ * Accepts both pipe-delimited orders ({@code BID|qty|price}, {@code ASK|qty|price})
+ * from {@link ProsumerAgent} and structured JSON orders
+ * ({@code {"action":"BID|ASK","kwh":...,"price":...}}) from {@link ProsumerAgentLLM}.
+ * Implements {@link HybridAwareAgent} so historical catch-up replay does not pollute
+ * live telemetry buffers.
  */
-public class AggregatorAgent extends BaseAgent {
+public class AggregatorAgent extends BaseAgent implements HybridAwareAgent {
 
-    private PylonProxy					pylonContext;
-    private MessagingShard				msgShard;
-    private final List<String>			localProsumers;
-    private final List<String>			neighborAggregators;
+    private static class MarketOrder {
+        final String	sender;
+        final String	type;
+        final double	quantity;
+        final double	price;
 
-    private final Map<String, Double>	demandBySender				= new HashMap<>();
-    private final Map<String, Double>	bidPriceBySender			= new HashMap<>();
-    private final Map<String, Double>	supplyBySender				= new HashMap<>();
-    private double						externalDeficitKwh			= 0.0;
-    private double						currentClearingPrice		= 0.25;
+        MarketOrder(String sender, String type, double quantity, double price) {
+            this.sender = sender;
+            this.type = type;
+            this.quantity = quantity;
+            this.price = price;
+        }
+    }
 
-    /** Per-tick history of computed clearing prices for fidelity benchmarking. */
-    private final List<Double>			clearingPriceHistory		= new ArrayList<>();
+    private static final double				BASE_GRID_PRICE				= 0.25;
+    private static final double				INTER_ZONE_THRESHOLD_KWH	= 65.0;
 
-    private static final double			BASE_GRID_PRICE				= 0.25;
-    private static final double			INTER_ZONE_THRESHOLD_KWH	= 35.0;
+    private static final Pattern			JSON_ACTION_PATTERN			=
+            Pattern.compile("\"action\"\\s*:\\s*\"([^\"]+)\"", Pattern.CASE_INSENSITIVE);
+    private static final Pattern			JSON_KWH_PATTERN			=
+            Pattern.compile("\"kwh\"\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern			JSON_PRICE_PATTERN			=
+            Pattern.compile("\"price\"\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)", Pattern.CASE_INSENSITIVE);
+
+    private MessagingShard					msgShard;
+    private PylonProxy						pylonContext;
+
+    private List<String>					localProsumers				= new ArrayList<>();
+    private List<String>					neighborAggregators			= new ArrayList<>();
+
+    private final Map<String, MarketOrder>	latestOrdersBySender		= new LinkedHashMap<>();
+    private final Map<String, Double>		neighborSupportKw			= new HashMap<>();
+    private final Map<Long, Double>			livePricesByTick			= new LinkedHashMap<>();
+
+    private boolean							catchUpReplayMode			= false;
+
+    /** Zero-argument constructor required by FLASH-MAS XML SimpleLoader. */
+    public AggregatorAgent() {
+        super();
+    }
 
     public AggregatorAgent(String name, List<String> localProsumers, List<String> neighborAggregators) {
         MultiTreeMap config = new MultiTreeMap();
         config.addOneValue(DeploymentConfiguration.NAME_ATTRIBUTE_NAME, name);
         configure(config);
 
-        this.localProsumers = new ArrayList<>(localProsumers);
-        this.neighborAggregators = new ArrayList<>(neighborAggregators);
+        if (localProsumers != null) {
+            this.localProsumers = new ArrayList<>(localProsumers);
+        }
+        if (neighborAggregators != null) {
+            this.neighborAggregators = new ArrayList<>(neighborAggregators);
+        }
+    }
+
+    @Override
+    public boolean configure(MultiTreeMap configuration) {
+        if (!super.configure(configuration))
+            return false;
+
+        if (configuration.containsKey("prosumers")) {
+            this.localProsumers.clear();
+            for (String p : configuration.getSingleValue("prosumers").split(",")) {
+                String trimmed = p.trim();
+                if (!trimmed.isEmpty()) {
+                    this.localProsumers.add(trimmed);
+                }
+            }
+        }
+        if (configuration.containsKey("neighbors")) {
+            this.neighborAggregators.clear();
+            for (String n : configuration.getSingleValue("neighbors").split(",")) {
+                String trimmed = n.trim();
+                if (!trimmed.isEmpty()) {
+                    this.neighborAggregators.add(trimmed);
+                }
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public void setCatchUpReplayMode(boolean catchUp) {
+        this.catchUpReplayMode = catchUp;
+    }
+
+    public Map<Long, Double> getLivePricesByTick() {
+        return Collections.unmodifiableMap(livePricesByTick);
     }
 
     @Override
@@ -65,11 +137,12 @@ public class AggregatorAgent extends BaseAgent {
     public boolean start() {
         if (!super.start())
             return false;
-        clearingPriceHistory.clear();
-        if (pylonContext != null) {
+
+        PylonProxy activeProxy = this.pylonContext != null ? this.pylonContext : (PylonProxy) getContext();
+        if (activeProxy != null) {
             msgShard = (MessagingShard) AgentShardCore.instantiateRecommendedShard(
                     StandardAgentShard.MESSAGING,
-                    pylonContext,
+                    activeProxy,
                     null,
                     new BaseAgentProxy() {
                         @Override
@@ -82,6 +155,14 @@ public class AggregatorAgent extends BaseAgent {
             }
         }
         return true;
+    }
+
+    @Override
+    public boolean stop() {
+        if (msgShard != null) {
+            msgShard.signalAgentEvent(new AgentEvent(AgentEventType.AGENT_STOP));
+        }
+        return super.stop();
     }
 
     protected boolean processEvent(AgentEvent e) {
@@ -99,96 +180,178 @@ public class AggregatorAgent extends BaseAgent {
             return true;
         }
 
-        String sender = wave.getFirstSource();
-        if (sender == null || sender.isEmpty()) {
-            sender = wave.getCompleteSource();
-        }
-        if (sender != null && sender.contains("/")) {
-            for (String part : sender.split("/")) {
-                if (part.startsWith("Prosumer_") || part.startsWith("Aggregator_")) {
-                    sender = part;
-                    break;
-                }
+        String sender = resolveSender(wave);
+        if (sender == null)
+            return true;
+
+        String trimmed = content.trim();
+
+        // 1. JSON order format from ProsumerAgentLLM: {"action":"BID|ASK","kwh":...,"price":...}
+        if (trimmed.startsWith("{")) {
+            String action = extractJsonString(JSON_ACTION_PATTERN, trimmed);
+            double qty = extractJsonDouble(JSON_KWH_PATTERN, trimmed, -1.0);
+            double price = extractJsonDouble(JSON_PRICE_PATTERN, trimmed, -1.0);
+            if (("BID".equalsIgnoreCase(action) || "ASK".equalsIgnoreCase(action)) && qty > 0 && price > 0) {
+                latestOrdersBySender.put(sender, new MarketOrder(sender, action.toUpperCase(Locale.ROOT), qty, price));
             }
-        }
-        if (sender == null) {
-            sender = "unknown";
+            return true;
         }
 
-        String[] parts = content.split("\\|");
-        if ("BID".equals(parts[0]) && parts.length >= 3) {
-            double qty = Double.parseDouble(parts[1]);
-            double price = Double.parseDouble(parts[2]);
-            demandBySender.put(sender, qty);
-            bidPriceBySender.put(sender, price);
-            supplyBySender.remove(sender);
-        } else if ("ASK".equals(parts[0]) && parts.length >= 3) {
-            double qty = Double.parseDouble(parts[1]);
-            supplyBySender.put(sender, qty);
-            demandBySender.remove(sender);
-            bidPriceBySender.remove(sender);
-        } else if ("INTER_ZONE_REQ".equals(parts[0]) && parts.length >= 2) {
-            externalDeficitKwh += Double.parseDouble(parts[1]);
+        // 2. Pipe-delimited order format from ProsumerAgent: BID|qty|price or ASK|qty|price
+        if (trimmed.startsWith("BID|") || trimmed.startsWith("ASK|")) {
+            String[] parts = trimmed.split("\\|");
+            if (parts.length >= 3) {
+                try {
+                    double qty = Double.parseDouble(parts[1]);
+                    double price = Double.parseDouble(parts[2]);
+                    latestOrdersBySender.put(sender, new MarketOrder(sender, parts[0], qty, price));
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            return true;
         }
+
+        // 3. Inter-zone feeder balancing request from neighboring AggregatorAgent
+        if (trimmed.startsWith("INTER_ZONE_REQ|")) {
+            String[] parts = trimmed.split("\\|");
+            if (parts.length >= 2) {
+                try {
+                    double reqKwh = Double.parseDouble(parts[1]);
+                    neighborSupportKw.put(sender, reqKwh);
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            return true;
+        }
+
         return true;
     }
 
     private void executeStepLogic(long tick) {
-        double totalDemandKwh = externalDeficitKwh;
-        double weightedBidPriceSum = externalDeficitKwh * BASE_GRID_PRICE;
-        for (Map.Entry<String, Double> entry : demandBySender.entrySet()) {
-            double qty = entry.getValue();
-            double price = bidPriceBySender.getOrDefault(entry.getKey(), BASE_GRID_PRICE);
-            totalDemandKwh += qty;
-            weightedBidPriceSum += qty * price;
-        }
+        List<MarketOrder> bids = new ArrayList<>();
+        List<MarketOrder> asks = new ArrayList<>();
 
-        double totalSupplyKwh = 0.0;
-        for (double qty : supplyBySender.values()) {
-            totalSupplyKwh += qty;
-        }
+        double localDemandKwh = 0.0;
+        double localSupplyKwh = 0.0;
 
-        double netImbalance = totalDemandKwh - totalSupplyKwh;
-
-        double rawAvgBid = totalDemandKwh > 0 ? (weightedBidPriceSum / totalDemandKwh) : BASE_GRID_PRICE;
-        // Anchor bid average to wholesale grid tariff to prevent unbounded recursive price spirals
-        double anchoredBid = 0.5 * BASE_GRID_PRICE + 0.5 * Math.min(rawAvgBid, 0.60);
-        double scarcityFactor = 1.0 + (netImbalance / 120.0);
-        currentClearingPrice = Math.max(0.10, Math.min(0.85, anchoredBid * scarcityFactor));
-
-        int idx = (int) tick;
-        while (clearingPriceHistory.size() <= idx) {
-            clearingPriceHistory.add(currentClearingPrice);
-        }
-        clearingPriceHistory.set(idx, currentClearingPrice);
-
-        // Broadcast local clearing price to zone prosumers
-        String clearMsg = String.format(Locale.US, "CLEAR|%.3f", currentClearingPrice);
-        for (String prosumer : localProsumers) {
-            if (msgShard != null) {
-                msgShard.sendMessage(new AgentWave(clearMsg, prosumer));
+        for (MarketOrder order : latestOrdersBySender.values()) {
+            if ("BID".equals(order.type)) {
+                bids.add(order);
+                localDemandKwh += order.quantity;
+            } else if ("ASK".equals(order.type)) {
+                asks.add(order);
+                localSupplyKwh += order.quantity;
             }
         }
 
-        // Propagate excess imbalance to neighboring zones
-        if (Math.abs(netImbalance) > INTER_ZONE_THRESHOLD_KWH && !neighborAggregators.isEmpty()) {
-            double transferPerNeighbor = (netImbalance - Math.signum(netImbalance) * INTER_ZONE_THRESHOLD_KWH)
-                    / neighborAggregators.size();
-            String interZoneMsg = String.format(Locale.US, "INTER_ZONE_REQ|%.3f", transferPerNeighbor);
-            for (String neighbor : neighborAggregators) {
-                if (msgShard != null) {
-                    msgShard.sendMessage(new AgentWave(interZoneMsg, neighbor));
+        // Damped inter-zone support (prevents multi-hop ping-pong amplification across neighbors)
+        double neighborDeltaKwh = 0.0;
+        for (double extReq : neighborSupportKw.values()) {
+            neighborDeltaKwh += 0.20 * extReq;
+        }
+
+        // Merit-order double-auction clearing: highest bids matched against lowest asks
+        bids.sort(Comparator.comparingDouble((MarketOrder o) -> o.price).reversed());
+        asks.sort(Comparator.comparingDouble((MarketOrder o) -> o.price));
+
+        double auctionMidpoint = BASE_GRID_PRICE;
+        if (!bids.isEmpty() && !asks.isEmpty()) {
+            int bIdx = 0;
+            int aIdx = 0;
+            double remBid = bids.get(0).quantity;
+            double remAsk = asks.get(0).quantity;
+            double lastMatchedBidPrice = bids.get(0).price;
+            double lastMatchedAskPrice = asks.get(0).price;
+            boolean matchedAny = false;
+
+            while (bIdx < bids.size() && aIdx < asks.size()) {
+                MarketOrder b = bids.get(bIdx);
+                MarketOrder a = asks.get(aIdx);
+                if (b.price < a.price) {
+                    break;
+                }
+                matchedAny = true;
+                lastMatchedBidPrice = b.price;
+                lastMatchedAskPrice = a.price;
+
+                double traded = Math.min(remBid, remAsk);
+                remBid -= traded;
+                remAsk -= traded;
+
+                if (remBid <= 1e-6) {
+                    bIdx++;
+                    if (bIdx < bids.size()) {
+                        remBid = bids.get(bIdx).quantity;
+                    }
+                }
+                if (remAsk <= 1e-6) {
+                    aIdx++;
+                    if (aIdx < asks.size()) {
+                        remAsk = asks.get(aIdx).quantity;
+                    }
+                }
+            }
+
+            if (matchedAny) {
+                auctionMidpoint = 0.5 * (lastMatchedBidPrice + lastMatchedAskPrice);
+            }
+        }
+
+        double localImbalance = localDemandKwh - localSupplyKwh;
+        double effectiveImbalance = localImbalance + neighborDeltaKwh;
+        double anchoredPrice = 0.80 * BASE_GRID_PRICE + 0.20 * auctionMidpoint;
+        double congestionFactor = 1.0 + (effectiveImbalance / 350.0);
+        double clearingPrice = Math.max(0.14, Math.min(0.60, anchoredPrice * congestionFactor));
+
+        if (!catchUpReplayMode) {
+            livePricesByTick.put(tick, clearingPrice);
+        }
+
+        // Broadcast clearing price to all local zone prosumers
+        String clearPayload = String.format(Locale.US, "CLEAR|%.3f", clearingPrice);
+        if (msgShard != null) {
+            for (String prosumer : localProsumers) {
+                msgShard.sendMessage(new AgentWave(clearPayload, prosumer));
+            }
+
+            // Trigger inter-zone request based strictly on local zone transformer headroom
+            if (Math.abs(localImbalance) > INTER_ZONE_THRESHOLD_KWH && !neighborAggregators.isEmpty()) {
+                double sharePerNeighbor = localImbalance / neighborAggregators.size();
+                String interZonePayload = String.format(Locale.US, "INTER_ZONE_REQ|%.2f", sharePerNeighbor);
+                for (String neighbor : neighborAggregators) {
+                    msgShard.sendMessage(new AgentWave(interZonePayload, neighbor));
                 }
             }
         }
 
-        demandBySender.clear();
-        bidPriceBySender.clear();
-        supplyBySender.clear();
-        externalDeficitKwh = 0.0;
+        latestOrdersBySender.clear();
+        neighborSupportKw.clear();
     }
 
-    public List<Double> getClearingPriceHistory() {
-        return Collections.unmodifiableList(clearingPriceHistory);
+    private String resolveSender(AgentWave wave) {
+        String raw = wave.getFirstSource();
+        if (raw == null || raw.isEmpty()) {
+            raw = wave.getCompleteSource();
+        }
+        if (raw == null || raw.isEmpty())
+            return null;
+        int slash = raw.lastIndexOf('/');
+        return slash >= 0 ? raw.substring(slash + 1) : raw;
+    }
+
+    private static String extractJsonString(Pattern pattern, String json) {
+        Matcher m = pattern.matcher(json);
+        return m.find() ? m.group(1) : null;
+    }
+
+    private static double extractJsonDouble(Pattern pattern, String json, double fallback) {
+        Matcher m = pattern.matcher(json);
+        if (m.find()) {
+            try {
+                return Double.parseDouble(m.group(1));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return fallback;
     }
 }
