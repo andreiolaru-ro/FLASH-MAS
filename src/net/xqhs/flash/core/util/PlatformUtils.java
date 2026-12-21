@@ -77,6 +77,10 @@ public class PlatformUtils {
 	 */
 	public static final String	PATH_PARENT					= "..";
 	/**
+	 * The separator used between package and sub-package.
+	 */
+	public static final String	PACKAGE_SEPARATOR			= ".";
+	/**
 	 * The default number of tries in {@link #tryFor}.
 	 */
 	public static final int		DEFAULT_NUMBER_OF_TRIES		= 10;

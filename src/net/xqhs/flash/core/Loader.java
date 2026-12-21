@@ -314,7 +314,7 @@ public interface Loader<T extends Entity<?>> {
 	static String autoFind(List<String> given_packages, String given_cp, String upper_name, String lower_name,
 			String entity, List<String> checkedPaths, SearchItemType searchType, Object... others) {
 		// delimiter between elements in the package hierarchy
-		String D = searchType == SearchItemType.CLASS ? "." : "/";
+		String D = searchType == SearchItemType.CLASS ? PlatformUtils.PACKAGE_SEPARATOR : PlatformUtils.PATH_SEPARATOR;
 		String IN_CLASS = "$";
 		List<String> paths = checkedPaths != null ? checkedPaths : new LinkedList<>();
 		paths.clear();
@@ -330,7 +330,7 @@ public interface Loader<T extends Entity<?>> {
 				// for files, add packages as paths (to be assembled to source directories later on
 				packages = new ArrayList<>(given_packages.size());
 				for(String pack : given_packages)
-					packages.add(pack.replace('.', '/'));
+					packages.add(pack.replace(PlatformUtils.PACKAGE_SEPARATOR, PlatformUtils.PATH_SEPARATOR));
 			}
 			else
 				packages = new ArrayList<>(given_packages);
