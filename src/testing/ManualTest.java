@@ -94,7 +94,8 @@ public abstract class ManualTest {
      * @param args
      *            -- the configuration, as CLI arguments.
      */
-    protected void start(String[] args) {
+	@SuppressWarnings("static-method")
+	protected void start(String[] args) {
         FlashBoot.main(args);
     }
 

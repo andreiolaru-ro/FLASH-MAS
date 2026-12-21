@@ -11,6 +11,8 @@
  ******************************************************************************/
 package test.compositeMobility;
 
+import testing.ManualTest;
+
 /**
  * Deployment testing.
  */
@@ -22,6 +24,6 @@ public class BootNodeB {
 	 *            - not used.
 	 */
 	public static void main(String[] args) {
-		Boot.run(Boot.class, "nodeB");
+		ManualTest.run(Boot.class, "nodeB");
 	}
 }

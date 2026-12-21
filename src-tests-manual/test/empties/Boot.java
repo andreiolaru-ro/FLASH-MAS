@@ -1,8 +1,8 @@
 package test.empties;
 
 import net.xqhs.flash.core.DeploymentConfiguration.SourceFileDirectory;
-import testing.ManualTest;
 import net.xqhs.flash.core.util.PlatformUtils;
+import testing.ManualTest;
 import testing.TestCase;
 
 /**
@@ -18,21 +18,25 @@ public class Boot extends ManualTest {
 	static String THIS_DIRECTORY = PlatformUtils.buildDirPath(SourceFileDirectory.SRC_TESTS_MANUAL, Boot.class);
 
 	/**
-	 * Empty deployments from XML files.
+	 * Empty XML deployment file.
 	 */
-	@TestCase(description = "empty scenario, from XML")
+	@TestCase(name = "empty XML deployment", description = "empty scenario, from XML")
 	void emptyScenarioXML() {
 		a(THIS_DIRECTORY + "empty-scenario.xml");
 	}
 
-	@SuppressWarnings("javadoc")
-	@TestCase(description = "empty nodes, from XML")
+	/**
+	 * Empty nodes in XML deployment file.
+	 */
+	@TestCase(name = "empty XML nodes", description = "empty nodes, from XML")
 	void emptyNodesXML() {
 		a(THIS_DIRECTORY + "empty-nodes.xml");
 	}
 
-	@SuppressWarnings("javadoc")
-	@TestCase(description = "empty agents, from XML")
+	/**
+	 * Empty agents in XML deployment file.
+	 */
+	@TestCase(name = "empty XML agents", description = "empty agents, from XML")
 	void emptyAgentsXML() {
 		a(THIS_DIRECTORY + "empty-agents.xml");
 	}
@@ -40,7 +44,7 @@ public class Boot extends ManualTest {
 	/**
 	 * Empty scenario, no arguments at all.
 	 */
-	@TestCase(description = "empty scenario, no arguments")
+	@TestCase(name = "no args", description = "empty scenario, no arguments")
 	void emptyScenario() {
 		// nothing to add
 	}
@@ -48,7 +52,7 @@ public class Boot extends ManualTest {
 	/**
 	 * Two empty nodes, from the CLI.
 	 */
-	@TestCase(description = "two empty nodes, from CLI", isDefault = true)
+	@TestCase(name = "empty CLI nodes", description = "two empty nodes, from CLI", isDefault = true)
 	void emptyNodes() {
 		a("-node node1 -node node2");
 	}
@@ -56,7 +60,7 @@ public class Boot extends ManualTest {
 	/**
 	 * Two agents without names, from the CLI.
 	 */
-	@TestCase(description = "agents without names, from CLI")
+	@TestCase(name = "noname agents", description = "agents without names, from CLI")
 	void emptyAgents() {
 		a("-agent -agent");
 	}
@@ -68,6 +72,6 @@ public class Boot extends ManualTest {
 	 *            - <code>case:name</code> to choose the test case.
 	 */
 	public static void main(String[] args) {
-		run(Boot.class, args);
+		run(Boot.class, "noname agents");
 	}
 }
