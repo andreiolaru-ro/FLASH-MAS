@@ -1,12 +1,12 @@
 /*******************************************************************************
  * Copyright (C) 2021 Andrei Olaru.
- * 
+ *
  * This file is part of Flash-MAS. The CONTRIBUTORS.md file lists people who have been previously involved with this project.
- * 
+ *
  * Flash-MAS is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or any later version.
- * 
+ *
  * Flash-MAS is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License along with Flash-MAS.  If not, see <http://www.gnu.org/licenses/>.
  ******************************************************************************/
 package net.xqhs.flash.core;
@@ -34,7 +34,7 @@ import net.xqhs.flash.core.util.PlatformUtils;
  * <p>
  * For many types of entities the loader may not be necessary. If instantiating the class if sufficient,
  * {@link SimpleLoader} may be used.
- * 
+ *
  * @param <T>
  *            the type of {@link Entity} instance that the loader can load.
  * 			
@@ -43,7 +43,7 @@ import net.xqhs.flash.core.util.PlatformUtils;
 public interface Loader<T extends Entity<?>> {
 	/**
 	 * Configures an instance of the loader based on deployment data.
-	 * 
+	 *
 	 * @param configuration
 	 *            - configuration for this loader, if any.
 	 * @param loadPack
@@ -55,7 +55,7 @@ public interface Loader<T extends Entity<?>> {
 	
 	/**
 	 * Same as {@link #preload(MultiTreeMap)}, but performs the checks in the given context.
-	 * 
+	 *
 	 * @param configuration
 	 *            - the configuration data for the entity to load.
 	 * @param context
@@ -81,7 +81,7 @@ public interface Loader<T extends Entity<?>> {
 	 * Depending on each specific {@link Loader} implementation, the call to {@link #preload} may be optional or
 	 * mandatory, but it is recommended that {@link #load} checks if the configuration has been pre-loaded and, if not,
 	 * to call {@link #preload}.
-	 * 
+	 *
 	 * @param configuration
 	 *            - the configuration of the entity that one intends to load. This COnfiguration may be modified (added
 	 *            to) in this method.
@@ -103,7 +103,7 @@ public interface Loader<T extends Entity<?>> {
 	 * Note that some of the subordinate entities in the configuration and the subordinateEntities list may contain the
 	 * attribute {@link DeploymentConfiguration#LOADED_ATTRIBUTE_NAME}, indicating that the entity has already been
 	 * loaded and does not need to be loaded anymore.
-	 * 
+	 *
 	 * @param configuration
 	 *            - the configuration data for the entity to load.
 	 * @param context
@@ -121,7 +121,7 @@ public interface Loader<T extends Entity<?>> {
 	 * Loads a new instance of entity <b>T</b>, without providing it with any context.
 	 * <p>
 	 * See also {@link #load(MultiTreeMap, List, List)}.
-	 * 
+	 *
 	 * @param configuration
 	 *            - the configuration data for the entity.
 	 * @return the entity, if loading has been successful.
@@ -130,7 +130,7 @@ public interface Loader<T extends Entity<?>> {
 	
 	/**
 	 * Type of item to be searched for by <code>autoFind</code> methods.
-	 * 
+	 *
 	 * @author Andrei Olaru
 	 */
 	public enum SearchItemType {
@@ -146,7 +146,7 @@ public interface Loader<T extends Entity<?>> {
 	
 	/**
 	 * Filters a list of context items to those items that belong to a given class or interface.
-	 * 
+	 *
 	 * @param context
 	 *            - the list of context items.
 	 * @param type
@@ -161,7 +161,7 @@ public interface Loader<T extends Entity<?>> {
 	/**
 	 * Filters a list of context items to those items that belong to a given class or interface and returns the last
 	 * (presumably the "closest" context).
-	 * 
+	 *
 	 * @param context
 	 *            - the list of context items.
 	 * @param type
@@ -184,7 +184,7 @@ public interface Loader<T extends Entity<?>> {
 	 * <li>the "lower" name -- a more specific name, which may be omitted (can be <code>null</code>); e.g. in
 	 * <i>Sequential</i>CompositeAgent;
 	 * </ul>
-	 * 
+	 *
 	 * The method searches the class in the following sequence:
 	 * <ul>
 	 * <li>verify directly the given classpath (<code>given_cp</code>)
@@ -209,9 +209,8 @@ public interface Loader<T extends Entity<?>> {
 	 * <li>lower name, upper name, and entity -- e.g. SequentialCompositeAgent
 	 * </ul>
 	 * </ul>
-	 * <p>
-	 * TODO: example
-	 * 
+	 * Also refer to the diagram in the documentation (<code>img/Autofind-assembly</code>).
+	 *
 	 * @param factory
 	 *            - the {@link ClassFactory} that can test if the class exists / can be loaded.
 	 * @param packages
@@ -224,10 +223,11 @@ public interface Loader<T extends Entity<?>> {
 	 *            <code>given_cp</code> is <code>null</code>). When attempting to use it as a package name,
 	 *            {@link #toPackageName(String)} is used.
 	 * @param lower_name
-	 *            - the upper name in the kind hierarchy of the entity (can be <code>null</code>). When attempting to
+	 *            - the lower name in the kind hierarchy of the entity (can be <code>null</code>). When attempting to
 	 *            use it as a package name, {@link #toPackageName(String)} is used.
 	 * @param entity
-	 *            - the name of the entity for which a class is searched (should not be <code>null</code>).
+	 *            - the name of the entity for which a class is searched. Must be not <code>null</code> only if
+	 *            <code>given_cp</code> is not given / not found.
 	 * @param checkedPaths
 	 *            - a {@link List} in which all checked paths will be added (checked paths are classpaths where the
 	 *            class have been searched).
@@ -243,19 +243,31 @@ public interface Loader<T extends Entity<?>> {
 	 * Same as {@link #autoFind(ClassFactory, List, String, String, String, String, List)}, but searching for files
 	 * instead of classes. The workings are the same, except that in the package names dots are substituted by slashes.
 	 * The <code>checkedPaths</code> and the method return value also use slashes.
-	 * 
+	 *
 	 * @see #autoFind(ClassFactory, List, String, String, String, String, List)
-	 * 
+	 *
 	 *      TODO: upper_name, lower_name and entity don't work in a meaningful way and are assembled by capitalization
 	 *      of the names. The to-do is to change the manner of assembly when searching for files and assemble via
 	 *      underscores.
-	 * 
+	 *
 	 * @param packages
+	 *            - a list of packages in which to search (can be <code>null</code>). Dots in package names are replaced
+	 *            by slashes.
 	 * @param given_cp
+	 *            - a path or a file name that may be given directly (can be <code>null</code>). It is also searched in
+	 *            the list of packages and in each source directory.
 	 * @param upper_name
+	 *            - the upper name in the kind hierarchy of the entity. Must be not <code>null</code> only if
+	 *            <code>given_cp</code> is not given / not found.
 	 * @param lower_name
+	 *            - the lower name in the kind hierarchy of the entity (can be <code>null</code>). When used as a
+	 *            package name, {@link #toPackageName(String)} is used.
 	 * @param entity
+	 *            - the name of the entity for which the item is searched. Must be not <code>null</code> only if
+	 *            <code>given_cp</code> is not given / not found.
 	 * @param checkedPaths
+	 *            - output parameter: if not <code>null</code>, it is cleared and filled with all the paths that were
+	 *            checked, in order.
 	 * @return the path to the first file found, if any; <code>null</code> otherwise.
 	 */
 	static String autoFind(List<String> packages, String given_cp, String upper_name, String lower_name, String entity,
@@ -264,8 +276,132 @@ public interface Loader<T extends Entity<?>> {
 	}
 	
 	/**
-	 * Checks if a {@link SearchItemType} item can be found.
+	 * Reunites the functionality of {@link #autoFind(ClassFactory, List, String, String, String, String, List)} (for
+	 * classes) and {@link #autoFind(List, String, String, String, String, List)} (for files).
+	 * <p>
 	 * 
+	 * @see #autoFind(ClassFactory, List, String, String, String, String, List)
+	 *
+	 * @param given_packages
+	 *            - packages in which to search (can be <code>null</code>). They are also used as roots when assembling
+	 *            names.
+	 * @param given_cp
+	 *            - the path given by the user (can be <code>null</code>). If <code>null</code>, no paths are built from
+	 *            it.
+	 * @param upper_name
+	 *            - the upper name in the kind hierarchy of the entity. Must be not <code>null</code> only if
+	 *            <code>given_cp</code> is not given / not found; otherwise it can be <code>null</code>. When used as a
+	 *            package name, {@link #toPackageName(String)} is used.
+	 * @param lower_name
+	 *            - the lower name in the kind hierarchy of the entity (can be <code>null</code>). When used as a
+	 *            package name, {@link #toPackageName(String)} is used.
+	 * @param entity
+	 *            - the name of the entity for which the item is searched. Must be not <code>null</code> only if
+	 *            <code>given_cp</code> is not given / not found.
+	 * @param checkedPaths
+	 *            - output parameter: if not <code>null</code>, it is cleared and filled with all the paths that were
+	 *            checked, in order.
+	 * @param searchType
+	 *            - whether to search for a class ({@link SearchItemType#CLASS}, with <code>.</code> as delimiter and
+	 *            also searching for inner classes) or for a file ({@link SearchItemType#FILE}, with <code>/</code> as
+	 *            delimiter).
+	 * @param others
+	 *            - other relevant objects, passed to {@link #loadCheck(String, SearchItemType, Object...)}. Currently,
+	 *            the {@link ClassFactory} to use when searching for classes.
+	 * @return the first path that was found (using the delimiter corresponding to <code>searchType</code>), or
+	 *         <code>null</code> if nothing was found.
+	 */
+	static String autoFind(List<String> given_packages, String given_cp, String upper_name, String lower_name,
+			String entity, List<String> checkedPaths, SearchItemType searchType, Object... others) {
+		// delimiter between elements in the package hierarchy
+		String D = searchType == SearchItemType.CLASS ? "." : "/";
+		String IN_CLASS = "$";
+		List<String> paths = checkedPaths != null ? checkedPaths : new LinkedList<>();
+		paths.clear();
+		if(given_cp != null) {
+			paths.add(given_cp);
+			if(loadCheck(given_cp, searchType, others))
+				return given_cp;
+		}
+		// the list of packages in which to search for classes or files
+		List<String> packages = null;
+		if(given_packages != null)
+			if(searchType == SearchItemType.FILE) {
+				// for files, add packages as paths (to be assembled to source directories later on
+				packages = new ArrayList<>(given_packages.size());
+				for(String pack : given_packages)
+					packages.add(pack.replace('.', '/'));
+			}
+			else
+				packages = new ArrayList<>(given_packages);
+		if(packages != null && given_cp != null)
+			// package + given classpath
+			for(String p : packages) {
+				paths.add(p + D + given_cp);
+				if(loadCheck(p + D + given_cp, searchType, others))
+					return p + D + given_cp;
+				if(searchType == SearchItemType.FILE)
+					// if looking for a file, look into each of the SourceFileDirectory values
+					for(SourceFileDirectory dirEntry : DeploymentConfiguration.SourceFileDirectory.values()) {
+						String dir = dirEntry.s();
+						paths.add(dir + D + p + D + given_cp);
+						if(loadCheck(dir + D + p + D + given_cp, searchType, others))
+							return dir + D + p + D + given_cp;
+					}
+			}
+		// the class names to look for: give classpath, upper + entity, lower + entity, lower + upper + entity
+		List<String> clsNames = new LinkedList<>();
+		if(given_cp != null)
+			clsNames.add(given_cp);
+		if(upper_name != null)
+			clsNames.add(capitalize(upper_name) + capitalize(entity));
+		if(lower_name != null) {
+			clsNames.add(capitalize(lower_name) + capitalize(entity));
+			if(upper_name != null)
+				clsNames.add(capitalize(lower_name) + capitalize(upper_name) + capitalize(entity));
+		}
+		List<String> roots = new ArrayList<>();
+		if(packages != null)
+			roots.addAll(packages);
+		roots.add(DeploymentConfiguration.ROOT_PACKAGE);
+		roots.add(DeploymentConfiguration.CORE_PACKAGE);
+		// With constructed packages and class names search classes in each package and also with upper, lower, upper +
+		// lower, and lower + upper, added as specific packages.
+		// For classes, also search the class name as an inner class of the classpath given by package + specific
+		// package.
+		for(String r : roots)
+			for(String cls : clsNames) {
+				String upper_package = upper_name != null ? toPackageName(upper_name) : null;
+				String lower_package = lower_name != null ? toPackageName(lower_name) : null;
+				if(upper_package != null)
+					paths.add(r + D + upper_package + D + cls);
+				if(searchType == SearchItemType.CLASS && upper_package != null)
+					paths.add(r + D + upper_package + IN_CLASS + cls);
+				if(lower_name != null) {
+					if(upper_package != null) {
+						paths.add(r + D + upper_package + D + lower_package + D + cls);
+						paths.add(r + D + lower_package + D + upper_package + D + cls);
+					}
+					paths.add(r + D + lower_package + D + cls);
+					if(searchType == SearchItemType.CLASS) {
+						if(upper_package != null) {
+							paths.add(r + D + upper_package + D + lower_package + IN_CLASS + cls);
+							paths.add(r + D + lower_package + D + upper_package + IN_CLASS + cls);
+						}
+						paths.add(r + D + lower_package + IN_CLASS + cls);
+					}
+				}
+				paths.add(r + D + cls);
+			}
+		for(String p : paths)
+			if(loadCheck(p, searchType, others))
+				return p;
+		return null;
+	}
+	
+	/**
+	 * Checks if a {@link SearchItemType} item can be found.
+	 *
 	 * @param path
 	 *            - the path to check.
 	 * @param searchType
@@ -297,94 +433,8 @@ public interface Loader<T extends Entity<?>> {
 	}
 	
 	/**
-	 * Reunites the functionality of {@link #autoFind(ClassFactory, List, String, String, String, String, List)} and
-	 * {@link #autoFind(ClassFactory, List, String, String, String, String, List)}.
-	 * 
-	 * @param given_packages
-	 * @param given_cp
-	 * @param upper_name
-	 * @param lower_name
-	 * @param entity
-	 * @param checkedPaths
-	 * @param searchType
-	 * @param others
-	 * @return the found path.
-	 */
-	static String autoFind(List<String> given_packages, String given_cp, String upper_name, String lower_name,
-			String entity, List<String> checkedPaths, SearchItemType searchType, Object... others) {
-		// delimiter between elements in the package hierarchy
-		String D = searchType == SearchItemType.CLASS ? "." : "/";
-		String IN_CLASS = "$";
-		List<String> paths = checkedPaths != null ? checkedPaths : new LinkedList<>();
-		paths.clear();
-		paths.add(given_cp);
-		if(given_cp != null && loadCheck(given_cp, searchType, others))
-			return given_cp;
-		List<String> packages = null;
-		if(given_packages != null)
-			if(searchType == SearchItemType.CLASS)
-				packages = new ArrayList<>(given_packages);
-			else {
-				packages = new ArrayList<>(given_packages.size());
-				for(String pack : given_packages)
-					packages.add(pack.replace('.', '/'));
-			}
-		if(packages != null)
-			for(String p : packages) {
-				paths.add(p + D + given_cp);
-				if(loadCheck(p + D + given_cp, searchType, others))
-					return p + D + given_cp;
-				if(searchType == SearchItemType.FILE)
-					for(SourceFileDirectory dirEntry : DeploymentConfiguration.SourceFileDirectory.values()) {
-						String dir = dirEntry.s();
-						paths.add(dir + D + p + D + given_cp);
-						if(loadCheck(dir + D + p + D + given_cp, searchType, others))
-							return dir + D + p + D + given_cp;
-					}
-			}
-		List<String> clsNames = new LinkedList<>();
-		if(given_cp != null)
-			clsNames.add(given_cp);
-		if(upper_name == null)
-			return null;
-		clsNames.add(capitalize(upper_name) + capitalize(entity));
-		if(lower_name != null) {
-			clsNames.add(capitalize(lower_name) + capitalize(entity));
-			clsNames.add(capitalize(lower_name) + capitalize(upper_name) + capitalize(entity));
-		}
-		List<String> roots = new ArrayList<>();
-		if(packages != null)
-			roots.addAll(packages);
-		roots.add(DeploymentConfiguration.ROOT_PACKAGE);
-		roots.add(DeploymentConfiguration.CORE_PACKAGE);
-		for(String r : roots)
-			for(String cls : clsNames) {
-				String upper_package = toPackageName(upper_name);
-				String lower_package = lower_name != null ? toPackageName(lower_name) : null;
-				paths.add(r + D + upper_package + D + cls);
-				if(searchType == SearchItemType.CLASS)
-					paths.add(r + D + upper_package + IN_CLASS + cls);
-				if(lower_name != null) {
-					paths.add(r + D + upper_package + D + lower_package + D + cls);
-					paths.add(r + D + lower_package + D + upper_package + D + cls);
-					paths.add(r + D + lower_package + D + cls);
-					if(searchType == SearchItemType.CLASS) {
-						paths.add(r + D + upper_package + D + lower_package + IN_CLASS + cls);
-						paths.add(r + D + lower_package + D + upper_package + IN_CLASS + cls);
-						paths.add(r + D + lower_package + D + cls);
-					}
-				}
-				paths.add(r + D + cls);
-			}
-		for(String p : paths)
-			if(loadCheck(p, searchType, others))
-				return p;
-		return null;
-	}
-	
-	/**
 	 * Makes the first letter of the given string upper-case.
-	 * 
+	 *
 	 * @param s
 	 *            - the string.
 	 * @return the string with the first letter converted to upper-case.
@@ -397,7 +447,7 @@ public interface Loader<T extends Entity<?>> {
 	 * Attempts to create a package name out of a name.
 	 * <p>
 	 * If the name is all-upper-case, it lower-cases it; otherwise, it lower-cases only the first letter.
-	 * 
+	 *
 	 * @param s
 	 *            - the given string.
 	 * @return the attempted package name.
