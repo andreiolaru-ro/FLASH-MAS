@@ -9,6 +9,7 @@ import testing.TestCase;
  * Runs empty deployments, from XML files or from the CLI.
  *
  * @author Andrei Olaru
+ * @author Miruna Gavrilescu
  */
 public class Boot extends ManualTest {
 
@@ -20,7 +21,7 @@ public class Boot extends ManualTest {
 	/**
 	 * Empty XML deployment file.
 	 */
-	@TestCase(name = "empty XML deployment", description = "empty scenario, from XML")
+	@TestCase(description = "empty scenario, from XML")
 	void emptyScenarioXML() {
 		a(THIS_DIRECTORY + "empty-scenario.xml");
 	}
@@ -28,7 +29,7 @@ public class Boot extends ManualTest {
 	/**
 	 * Empty nodes in XML deployment file.
 	 */
-	@TestCase(name = "empty XML nodes", description = "empty nodes, from XML")
+	@TestCase(description = "empty nodes, from XML")
 	void emptyNodesXML() {
 		a(THIS_DIRECTORY + "empty-nodes.xml");
 	}
@@ -36,7 +37,7 @@ public class Boot extends ManualTest {
 	/**
 	 * Empty agents in XML deployment file.
 	 */
-	@TestCase(name = "empty XML agents", description = "empty agents, from XML")
+	@TestCase(description = "empty agents, from XML")
 	void emptyAgentsXML() {
 		a(THIS_DIRECTORY + "empty-agents.xml");
 	}
@@ -44,7 +45,7 @@ public class Boot extends ManualTest {
 	/**
 	 * Empty scenario, no arguments at all.
 	 */
-	@TestCase(name = "no args", description = "empty scenario, no arguments")
+	@TestCase(name = "no-args", description = "empty scenario, no arguments")
 	void emptyScenario() {
 		// nothing to add
 	}
@@ -52,7 +53,7 @@ public class Boot extends ManualTest {
 	/**
 	 * Two empty nodes, from the CLI.
 	 */
-	@TestCase(name = "empty CLI nodes", description = "two empty nodes, from CLI", isDefault = true)
+	@TestCase(description = "two empty nodes, from CLI", isDefault = true)
 	void emptyNodes() {
 		a("-node node1 -node node2");
 	}
@@ -60,7 +61,7 @@ public class Boot extends ManualTest {
 	/**
 	 * Two agents without names, from the CLI.
 	 */
-	@TestCase(name = "noname agents", description = "agents without names, from CLI")
+	@TestCase(description = "agents without names, from CLI")
 	void emptyAgents() {
 		a("-agent -agent");
 	}
@@ -72,6 +73,6 @@ public class Boot extends ManualTest {
 	 *            - <code>case:name</code> to choose the test case.
 	 */
 	public static void main(String[] args) {
-		run(Boot.class, "noname agents");
+		run(Boot.class, "no-args");
 	}
 }

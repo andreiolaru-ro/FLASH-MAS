@@ -1,8 +1,8 @@
 package example.deployment;
 
 import net.xqhs.flash.core.DeploymentConfiguration.SourceFileDirectory;
-import testing.ManualTest;
 import net.xqhs.flash.core.util.PlatformUtils;
+import testing.ManualTest;
 import testing.TestCase;
 
 /**
@@ -11,6 +11,7 @@ import testing.TestCase;
  * Some of them are just examples of how to specify a configuration and don't actually do anything.
  *
  * @author Andrei Olaru
+ * @author Miruna Gavrilescu
  */
 public class BootExample extends ManualTest {
 
@@ -70,13 +71,17 @@ public class BootExample extends ManualTest {
 		a(THIS_DIRECTORY + "simpleDeployment.xml");
 	}
 
-	@SuppressWarnings("javadoc")
+	/**
+	 * The complex deployment in the given XML file.
+	 */
 	@TestCase(description = "complex deployment, from XML")
 	void complexXML() {
 		a(THIS_DIRECTORY + "complexDeployment.xml");
 	}
 
-	@SuppressWarnings("javadoc")
+	/**
+	 * A complex deployment with an auto-created node.
+	 */
 	@TestCase(description = "complex deployment with automatic node, from XML")
 	void complexAutonodeXML() {
 		a(THIS_DIRECTORY + "complexDeployment-autonode.xml");
