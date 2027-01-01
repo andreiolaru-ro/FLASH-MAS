@@ -1,0 +1,38 @@
+ui:
+  sidepanelOpen: false
+  deploySectionOpen: false
+  vizSectionOpen: true
+  selectedEntities: []
+
+visualizations:
+  - id: viz_scale_scatter
+    title: Agent Positions (Scatter)
+    type: scatter
+    targetCategory: agent_
+    xAxisProperty: x
+    yAxisProperty: y
+    widthClass: w-50
+    heightClass: h-2
+  - id: viz_scale_heatmap
+    title: Spatial Density (Heatmap)
+    type: heatmap
+    targetCategory: agent_
+    xAxisProperty: x
+    yAxisProperty: y
+    zAxisProperty: value
+    widthClass: w-50
+    heightClass: h-2
+  - id: viz_scale_bar
+    title: Group Distribution (Bar)
+    type: bar
+    targetCategory: agent_
+    xAxisProperty: group
+    widthClass: w-50
+    heightClass: h-2
+  - id: viz_scale_line
+    title: Agent Values Over Time (Line)
+    type: line
+    targetCategory: agent_
+    xAxisProperty: value
+    widthClass: w-50
+    heightClass: h-2

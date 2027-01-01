@@ -1,10 +1,11 @@
 import { sendGlobalCommandWithPayload } from './events.js';
+import { applyUiConfig, getUiState } from './ui.js';
 
 export const visualizationsConfig = [];
 const STORAGE_KEY = 'flash_mas_visualizations';
 const MAX_GRAPH_NODES = 150;
 const MAX_GRAPH_LINKS = 300;
-const MAX_LINE_SERIES = 100;
+const MAX_LINE_SERIES = Infinity;
 const RENDER_INTERVAL_MS = 100;
 
 const dirtyVisualizations = new Set();
@@ -12,12 +13,13 @@ const visualizationsById = new Map();
 let renderScheduled = false;
 let lastRenderAt = 0;
 
-export function saveConfig() {
-    const configToSave = visualizationsConfig.map(viz => {
+function serializeVisualizations() {
+    return visualizationsConfig.map(viz => {
         const copy = { ...viz };
         delete copy.chartInstance;
         delete copy.agentDataMap;
         delete copy.agentLinksMap;
+        delete copy.barCounts;
         delete copy.lastHeatmapCategoriesX;
         delete copy.lastHeatmapCategoriesY;
         delete copy.heatmapMinX;
@@ -25,9 +27,92 @@ export function saveConfig() {
         delete copy.heatmapMinY;
         delete copy.heatmapMaxY;
         delete copy.barCategories;
+        delete copy.aggHistory;
         return copy;
     });
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(configToSave));
+}
+
+export function saveConfig() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeVisualizations()));
+}
+
+function subscribeVisualization(viz) {
+    let metricName = viz.xAxisProperty || '';
+    if (viz.type === 'scatter' || viz.type === 'heatmap') {
+        metricName = `${viz.xAxisProperty},${viz.yAxisProperty}`;
+        if (viz.type === 'heatmap' && viz.zAxisProperty) {
+            metricName += `,${viz.zAxisProperty}`;
+        }
+    }
+    sendGlobalCommandWithPayload("deployment", {
+        command: "SUBSCRIBE_METRICS",
+        category: viz.targetCategory,
+        metric: metricName,
+        vizId: viz.id,
+        vizType: viz.type,
+        xProp: viz.xAxisProperty || '',
+        yProp: viz.yAxisProperty || '',
+        zProp: viz.zAxisProperty || ''
+    });
+}
+
+function clearVisualizations() {
+    const dashboard = document.getElementById('viz-dashboard');
+    visualizationsConfig.forEach(viz => {
+        if (viz.chartInstance) {
+            viz.chartInstance.dispose();
+            viz.chartInstance = null;
+        }
+    });
+    visualizationsConfig.length = 0;
+    visualizationsById.clear();
+    dirtyVisualizations.clear();
+    if (dashboard) dashboard.innerHTML = '';
+    sendGlobalCommandWithPayload("deployment", { command: "UNSUBSCRIBE_VIZ", vizId: "*" });
+}
+
+export function applyVisualizationsConfig(vizList) {
+    const dashboard = document.getElementById('viz-dashboard');
+    if (!dashboard || !Array.isArray(vizList)) return;
+
+    clearVisualizations();
+
+    vizList.forEach((rawViz, index) => {
+        const viz = {
+            ...rawViz,
+            id: rawViz.id || `viz_${Date.now()}_${index}`,
+            widthClass: rawViz.widthClass || 'w-100',
+            heightClass: rawViz.heightClass || 'h-1',
+            chartInstance: null,
+            agentDataMap: new Map(),
+        };
+        visualizationsConfig.push(viz);
+        createVisualizationWidget(viz, dashboard);
+        subscribeVisualization(viz);
+    });
+
+    saveConfig();
+}
+
+/**
+ * Applies either the extended full UI config ({ ui, visualizations }) or a legacy plot array.
+ */
+export function applyFullConfig(parsedConfig) {
+    if (!parsedConfig) return;
+
+    if (Array.isArray(parsedConfig)) {
+        applyVisualizationsConfig(parsedConfig);
+        return;
+    }
+
+    if (typeof parsedConfig === 'object') {
+        if (parsedConfig.ui) {
+            applyUiConfig(parsedConfig.ui);
+        }
+        if (Array.isArray(parsedConfig.visualizations)) {
+            applyVisualizationsConfig(parsedConfig.visualizations);
+        }
+    }
 }
 
 function loadConfig() {
@@ -49,19 +134,7 @@ export function initVisualizations() {
 
         visualizationsConfig.forEach(viz => {
             createVisualizationWidget(viz, dashboard);
-
-            let metricName = viz.xAxisProperty;
-            if (viz.type === 'scatter' || viz.type === 'heatmap') {
-                metricName = `${viz.xAxisProperty},${viz.yAxisProperty}`;
-                if (viz.type === 'heatmap' && viz.zAxisProperty) {
-                    metricName += `,${viz.zAxisProperty}`;
-                }
-            }
-            sendGlobalCommandWithPayload("deployment", {
-                command: "SUBSCRIBE_METRICS",
-                category: viz.targetCategory,
-                metric: metricName
-            });
+            subscribeVisualization(viz);
         });
     }
 
@@ -73,10 +146,9 @@ export function initVisualizations() {
         btnClear.style = "background:#f44336; color:white; border:none; padding:5px 15px; border-radius:4px; cursor:pointer; font-weight:bold; font-size:0.9rem; margin-right:10px;";
         btnClear.onclick = (e) => {
             e.preventDefault();
-            if(confirm("Are you sure you want to delete all visualizations?")) {
+            if (confirm("Are you sure you want to delete all visualizations?")) {
                 localStorage.removeItem(STORAGE_KEY);
-                visualizationsConfig.length = 0;
-                dashboard.innerHTML = '';
+                clearVisualizations();
             }
         };
 
@@ -86,26 +158,16 @@ export function initVisualizations() {
         btnExport.style = "background:#ff9800; color:white; border:none; padding:5px 15px; border-radius:4px; cursor:pointer; font-weight:bold; font-size:0.9rem; margin-right:10px;";
         btnExport.onclick = (e) => {
             e.preventDefault();
-            const configToSave = visualizationsConfig.map(viz => {
-                const copy = { ...viz };
-                delete copy.chartInstance;
-                delete copy.agentDataMap;
-                delete copy.agentLinksMap;
-                delete copy.lastHeatmapCategoriesX;
-                delete copy.lastHeatmapCategoriesY;
-                delete copy.heatmapMinX;
-                delete copy.heatmapMaxX;
-                delete copy.heatmapMinY;
-                delete copy.heatmapMaxY;
-                delete copy.barCategories;
-                return copy;
-            });
-            const yamlStr = jsyaml.dump(configToSave);
+            const fullConfig = {
+                ui: getUiState(),
+                visualizations: serializeVisualizations(),
+            };
+            const yamlStr = jsyaml.dump(fullConfig);
             const blob = new Blob([yamlStr], { type: 'text/yaml' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = 'dashboard_config.yml';
+            a.download = 'ui_config.yml';
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
@@ -138,9 +200,8 @@ export function initVisualizations() {
             reader.onload = (ev) => {
                 try {
                     const parsedConfig = jsyaml.load(ev.target.result);
-                    if (Array.isArray(parsedConfig)) {
-                        localStorage.setItem(STORAGE_KEY, JSON.stringify(parsedConfig));
-                        window.location.reload();
+                    if (Array.isArray(parsedConfig) || (parsedConfig && typeof parsedConfig === 'object')) {
+                        applyFullConfig(parsedConfig);
                     } else {
                         alert("Invalid YAML configuration format.");
                     }
@@ -203,7 +264,7 @@ export function createVisualizationWidget(viz, containerElement) {
 
     card.innerHTML = `
         <div class="viz-card-header">
-            <h3>${viz.title} <span style="font-size:0.7em; color:#888; font-weight:normal;">(${viz.targetCategory})</span></h3>
+            <h3>${viz.title} <span style="font-size:0.7em; color:#888; font-weight:normal;">(${viz.targetCategory})</span> <span id="viz-meta-${viz.id}" style="font-size:0.65em; color:#1976d2; font-weight:normal;"></span></h3>
             <div class="viz-controls">
                 <select class="resize-w" title="Width">
                     <option value="w-25" ${viz.widthClass === 'w-25' ? 'selected' : ''}>25%</option>
@@ -248,7 +309,7 @@ export function createVisualizationWidget(viz, containerElement) {
         if (viz.chartInstance) viz.chartInstance.resize();
     });
     card.querySelector('.remove-viz').addEventListener('click', () => {
-        if(confirm("Remove this plot?")) {
+        if (confirm("Remove this plot?")) {
             const idx = visualizationsConfig.findIndex(v => v.id === viz.id);
             if (idx > -1) visualizationsConfig.splice(idx, 1);
             visualizationsById.delete(viz.id);
@@ -259,6 +320,7 @@ export function createVisualizationWidget(viz, containerElement) {
             }
             card.remove();
             saveConfig();
+            sendGlobalCommandWithPayload("deployment", { command: "UNSUBSCRIBE_VIZ", vizId: viz.id });
         }
     });
 
@@ -270,13 +332,17 @@ export function createVisualizationWidget(viz, containerElement) {
 
     if (viz.type === 'scatter') {
         option = {
-            animation: true,
-            animationDurationUpdate: 180,
-            animationEasingUpdate: 'linear',
+            animation: false,
             tooltip: {
                 trigger: 'item',
                 formatter: function (params) {
-                    return `Agent: ${params.value[2]}<br/>X: ${params.value[0]}<br/>Y: ${params.value[1]}`;
+                    const v = params.value;
+                    if (Array.isArray(v)) {
+                        return v.length >= 3
+                            ? `Agent: ${v[2]}<br/>X: ${v[0]}<br/>Y: ${v[1]}`
+                            : `X: ${v[0]}<br/>Y: ${v[1]}`;
+                    }
+                    return '';
                 }
             },
             toolbox: { feature: { dataZoom: {}, restore: {}, saveAsImage: {} } },
@@ -286,14 +352,7 @@ export function createVisualizationWidget(viz, containerElement) {
             ],
             xAxis: { type: 'value', name: viz.xAxisProperty || 'X', splitLine: { show: false } },
             yAxis: { type: 'value', name: viz.yAxisProperty || 'Y', splitLine: { show: false } },
-            series: [{
-                name: 'Agents',
-                type: 'scatter',
-                symbolSize: 10,
-                progressive: 2000, // Enable chunked rendering switches
-                progressiveThreshold: 1000,
-                data: []
-            }]
+            series: []
         };
     } else if (viz.type === 'heatmap') {
         viz.heatmapMinX = Infinity;
@@ -302,9 +361,7 @@ export function createVisualizationWidget(viz, containerElement) {
         viz.heatmapMaxY = -Infinity;
 
         option = {
-            animation: true,
-            animationDurationUpdate: 160,
-            animationEasingUpdate: 'linear',
+            animation: false,
             tooltip: {
                 position: 'top',
                 formatter: function (params) {
@@ -316,8 +373,8 @@ export function createVisualizationWidget(viz, containerElement) {
             },
             toolbox: { feature: { dataZoom: {}, restore: {}, saveAsImage: {} } },
             grid: { left: '10%', right: '15%', bottom: '15%', containLabel: true },
-            xAxis: { type: 'category', data: [], name: viz.xAxisProperty || 'X', splitArea: { show: true } },
-            yAxis: { type: 'category', data: [], name: viz.yAxisProperty || 'Y', splitArea: { show: true } },
+            xAxis: { type: 'category', data: [], name: viz.xAxisProperty || 'X', splitArea: { show: false } },
+            yAxis: { type: 'category', data: [], name: viz.yAxisProperty || 'Y', splitArea: { show: false } },
             visualMap: {
                 min: 0,
                 max: 100,
@@ -333,26 +390,24 @@ export function createVisualizationWidget(viz, containerElement) {
             series: [{
                 name: viz.title || 'Heatmap',
                 type: 'heatmap',
+                progressive: 0,
                 data: [],
                 label: { show: false }
             }]
         };
     } else if (viz.type === 'line') {
+        viz.aggHistory = { mean: [], min: [], max: [] };
         option = {
-            animation: true,
-            animationDurationUpdate: 180,
-            animationEasingUpdate: 'linear',
+            animation: false,
             tooltip: { trigger: 'axis' },
             toolbox: { feature: { dataZoom: {}, restore: {} } },
-            xAxis: { type: 'category', data: Array.from({length: 50}, (_, i) => i) },
+            xAxis: { type: 'category', data: Array.from({ length: 50 }, (_, i) => i) },
             yAxis: { type: 'value', name: viz.xAxisProperty || 'Metric' },
             series: []
         };
     } else if (viz.type === 'bar') {
         option = {
-            animation: true,
-            animationDurationUpdate: 240,
-            animationEasingUpdate: 'cubicOut',
+            animation: false,
             tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
             xAxis: { type: 'category', data: [] },
             yAxis: { type: 'value', name: 'Count' },
@@ -360,9 +415,7 @@ export function createVisualizationWidget(viz, containerElement) {
         };
     } else if (viz.type === 'graph') {
         option = {
-            animation: true,
-            animationDurationUpdate: 160,
-            animationEasingUpdate: 'linear',
+            animation: false,
             tooltip: { formatter: '{b}' },
             toolbox: { feature: { restore: {}, saveAsImage: {} } },
             series: [{
@@ -380,36 +433,36 @@ export function createVisualizationWidget(viz, containerElement) {
     myChart.setOption(option);
 }
 
-export function handleIncomingMetric(agentName, metricData) {
+export function handleIncomingMetric(agentName, metricData, deferRender = false) {
     if (!metricData) return;
 
-    // Fast numerical optimization: Loop indexing avoids constant map reconstructions
     for (let i = 0; i < visualizationsConfig.length; i++) {
         const viz = visualizationsConfig[i];
         if (viz.targetCategory && !agentName.startsWith(viz.targetCategory))
             continue;
 
         if (viz.type === 'scatter') {
-            const xVal = metricData[viz.xAxisProperty];
-            const yVal = metricData[viz.yAxisProperty];
+            const xVal = Number(metricData[viz.xAxisProperty]);
+            const yVal = Number(metricData[viz.yAxisProperty]);
 
-            if (xVal !== undefined && yVal !== undefined) {
+            if (!Number.isNaN(xVal) && !Number.isNaN(yVal)) {
                 viz.agentDataMap.set(agentName, {
+                    x: xVal,
+                    y: yVal,
                     name: agentName,
-                    value: [xVal, yVal, agentName],
-                    itemStyle: { color: metricData['color'] || '#6200ea' }
+                    color: metricData['color'] || '#6200ea'
                 });
                 dirtyVisualizations.add(viz.id);
             }
         } else if (viz.type === 'heatmap') {
-            const xVal = metricData[viz.xAxisProperty];
-            const yVal = metricData[viz.yAxisProperty];
-            const zVal = metricData[viz.zAxisProperty];
+            const xVal = Number(metricData[viz.xAxisProperty]);
+            const yVal = Number(metricData[viz.yAxisProperty]);
+            const zVal = viz.zAxisProperty ? Number(metricData[viz.zAxisProperty]) : 1;
 
-            if (xVal !== undefined && yVal !== undefined && zVal !== undefined) {
+            if (!Number.isNaN(xVal) && !Number.isNaN(yVal) && !Number.isNaN(zVal)) {
                 viz.agentDataMap.set(agentName, {
                     name: agentName,
-                    value: [Math.round(Number(xVal)), Math.round(Number(yVal)), Number(zVal)]
+                    value: [Math.round(xVal), Math.round(yVal), zVal]
                 });
                 dirtyVisualizations.add(viz.id);
             }
@@ -447,7 +500,7 @@ export function handleIncomingMetric(agentName, metricData) {
                     try {
                         targetArray = JSON.parse(targets);
                         if (!Array.isArray(targetArray)) targetArray = [targets];
-                    } catch(e) {
+                    } catch (e) {
                         let cleaned = targets.trim();
                         if (cleaned.startsWith('[') && cleaned.endsWith(']')) {
                             cleaned = cleaned.substring(1, cleaned.length - 1);
@@ -506,19 +559,112 @@ export function handleIncomingMetric(agentName, metricData) {
         } else if (viz.type === 'line') {
             const val = metricData[viz.xAxisProperty];
             if (val !== undefined) {
-                if (!viz.agentDataMap.has(agentName)) {
-                    viz.agentDataMap.set(agentName, []);
+                let history = viz.agentDataMap.get(agentName);
+                if (!history) {
+                    if (viz.agentDataMap.size >= MAX_LINE_SERIES) continue;
+                    history = [];
+                    viz.agentDataMap.set(agentName, history);
                 }
-                const history = viz.agentDataMap.get(agentName);
-                let numVal = Number(val);
-                if (isNaN(numVal)) numVal = 0;
-                history.push(numVal);
+                const numVal = Number(val);
+                history.push(Number.isNaN(numVal) ? 0 : numVal);
                 if (history.length > 50) history.shift();
                 dirtyVisualizations.add(viz.id);
             }
         }
     }
-    if (dirtyVisualizations.size > 0) scheduleRender();
+
+    if (!deferRender && dirtyVisualizations.size > 0) {
+        scheduleRender();
+    }
+}
+
+/**
+ * Handles a compact per-agent metric batch sent by WebEntity in small/medium-scale mode.
+ */
+export function handleCompactMetricBatch(batch) {
+    if (!batch) return;
+    for (const agentName in batch) {
+        handleIncomingMetric(agentName, batch[agentName], true);
+    }
+    if (dirtyVisualizations.size > 0) {
+        scheduleRender();
+    }
+}
+
+/**
+ * Handles server-aggregated and uniformly sampled plot payloads sent by WebEntity
+ * when agent counts exceed HIGH_SCALE_THRESHOLD.
+ */
+export function handleAggregatedMetricBatch(payload) {
+    if (!payload || !payload.plots) return;
+
+    for (const [vizId, data] of Object.entries(payload.plots)) {
+        const viz = visualizationsById.get(vizId);
+        if (!viz || !viz.chartInstance) continue;
+
+        const metaEl = document.getElementById(`viz-meta-${vizId}`);
+
+        if (data.type === 'scatter' && data.series) {
+            const series = [];
+            const symbolSize = data.shown > 4000 ? 3 : 5;
+            for (const [color, flatCoords] of Object.entries(data.series)) {
+                const pts = new Array(flatCoords.length / 2);
+                for (let i = 0, p = 0; i < flatCoords.length; i += 2, p++) {
+                    pts[p] = [flatCoords[i], flatCoords[i + 1]];
+                }
+                series.push({
+                    type: 'scatter',
+                    large: true,
+                    largeThreshold: 500,
+                    progressive: 0,
+                    symbolSize: symbolSize,
+                    itemStyle: { color: color },
+                    data: pts
+                });
+            }
+            if (metaEl) metaEl.textContent = `[${data.shown.toLocaleString()} / ${data.total.toLocaleString()} sampled]`;
+            viz.chartInstance.setOption({ series: series }, { replaceMerge: ['series'], lazyUpdate: true });
+        }
+        else if (data.type === 'bar' && data.counts) {
+            const categories = Object.keys(data.counts).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+            const values = categories.map(c => data.counts[c]);
+            if (metaEl) metaEl.textContent = `[${data.total.toLocaleString()} agents]`;
+            viz.chartInstance.setOption({
+                xAxis: { data: categories },
+                series: [{ data: values }]
+            }, { lazyUpdate: true });
+        }
+        else if (data.type === 'heatmap') {
+            viz.lastHeatmapCategoriesX = data.categoriesX || [];
+            viz.lastHeatmapCategoriesY = data.categoriesY || [];
+            if (metaEl) metaEl.textContent = `[${data.total.toLocaleString()} agents]`;
+            viz.chartInstance.setOption({
+                xAxis: { data: viz.lastHeatmapCategoriesX },
+                yAxis: { data: viz.lastHeatmapCategoriesY },
+                visualMap: { min: data.minVal ?? 0, max: data.maxVal ?? 100 },
+                series: [{ data: data.cells || [] }]
+            }, { replaceMerge: ['xAxis', 'yAxis'], lazyUpdate: true });
+        }
+        else if (data.type === 'line' && data.mean !== undefined) {
+            if (!viz.aggHistory) viz.aggHistory = { mean: [], min: [], max: [] };
+            viz.aggHistory.mean.push(data.mean);
+            viz.aggHistory.min.push(data.min);
+            viz.aggHistory.max.push(data.max);
+            if (viz.aggHistory.mean.length > 50) {
+                viz.aggHistory.mean.shift();
+                viz.aggHistory.min.shift();
+                viz.aggHistory.max.shift();
+            }
+            if (metaEl) metaEl.textContent = `[${data.total.toLocaleString()} agents — mean/min/max]`;
+            viz.chartInstance.setOption({
+                series: [
+                    { name: 'Mean', type: 'line', showSymbol: false, data: viz.aggHistory.mean, itemStyle: { color: '#2196F3' } },
+                    { name: 'Max', type: 'line', showSymbol: false, data: viz.aggHistory.max, lineStyle: { type: 'dashed', width: 1 }, itemStyle: { color: '#4CAF50' } },
+                    { name: 'Min', type: 'line', showSymbol: false, data: viz.aggHistory.min, lineStyle: { type: 'dashed', width: 1 }, itemStyle: { color: '#F44336' } }
+                ]
+            }, { replaceMerge: ['series'], lazyUpdate: true });
+        }
+    }
 }
 
 function scheduleRender() {
@@ -541,43 +687,75 @@ function renderDirtyVisualizations(timestamp) {
         if (!viz || !viz.chartInstance) return;
 
         if (viz.type === 'scatter') {
-            viz.chartInstance.setOption({
-                series: [{ data: Array.from(viz.agentDataMap.values()) }]
+            const byColor = new Map();
+            const total = viz.agentDataMap.size;
+            const includeName = total <= 2000;
+            viz.agentDataMap.forEach(pt => {
+                let arr = byColor.get(pt.color);
+                if (!arr) {
+                    arr = [];
+                    byColor.set(pt.color, arr);
+                }
+                arr.push(includeName ? [pt.x, pt.y, pt.name] : [pt.x, pt.y]);
             });
+
+            const symbolSize = total > 5000 ? 3 : (total > 1000 ? 5 : 8);
+            const series = [];
+            byColor.forEach((data, color) => {
+                series.push({
+                    type: 'scatter',
+                    large: true,
+                    largeThreshold: 500,
+                    progressive: 0,
+                    symbolSize: symbolSize,
+                    itemStyle: { color: color },
+                    data: data
+                });
+            });
+            viz.chartInstance.setOption({ series: series }, { replaceMerge: ['series'], lazyUpdate: true });
         }
         else if (viz.type === 'heatmap') {
             let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
             viz.agentDataMap.forEach(d => {
-                minX = Math.min(minX, d.value[0]);
-                maxX = Math.max(maxX, d.value[0]);
-                minY = Math.min(minY, d.value[1]);
-                maxY = Math.max(maxY, d.value[1]);
+                if (d.value[0] < minX) minX = d.value[0];
+                if (d.value[0] > maxX) maxX = d.value[0];
+                if (d.value[1] < minY) minY = d.value[1];
+                if (d.value[1] > maxY) maxY = d.value[1];
             });
 
-            minX = minX === Infinity  ? 0  : minX - 1;
-            maxX = maxX === -Infinity ? 10 : maxX + 1;
-            minY = minY === Infinity  ? 0  : minY - 1;
-            maxY = maxY === -Infinity ? 10 : maxY + 1;
+            minX = minX === Infinity ? 0 : minX;
+            maxX = maxX === -Infinity ? 10 : maxX;
+            minY = minY === Infinity ? 0 : minY;
+            maxY = maxY === -Infinity ? 10 : maxY;
+
+            const cellSum = new Map();
+            const cellCnt = new Map();
+            viz.agentDataMap.forEach(d => {
+                const bx = d.value[0] - minX;
+                const by = d.value[1] - minY;
+                const key = `${bx},${by}`;
+                cellSum.set(key, (cellSum.get(key) || 0) + d.value[2]);
+                cellCnt.set(key, (cellCnt.get(key) || 0) + 1);
+            });
 
             const categoriesX = [];
             for (let i = minX; i <= maxX; i++) categoriesX.push(String(i));
             const categoriesY = [];
             for (let i = minY; i <= maxY; i++) categoriesY.push(String(i));
-
             viz.lastHeatmapCategoriesX = categoriesX;
             viz.lastHeatmapCategoriesY = categoriesY;
 
-            const dataWithIndices = Array.from(viz.agentDataMap.values()).map(d => [
-                d.value[0] - minX,
-                d.value[1] - minY,
-                d.value[2]
-            ]);
+            const dataWithIndices = [];
+            cellSum.forEach((sum, key) => {
+                const [bx, by] = key.split(',').map(Number);
+                dataWithIndices.push([bx, by, sum / cellCnt.get(key)]);
+            });
 
             viz.chartInstance.setOption({
                 xAxis: { data: categoriesX },
                 yAxis: { data: categoriesY },
                 series: [{ data: dataWithIndices }]
-            }, { replaceMerge: ['xAxis', 'yAxis'] });
+            }, { replaceMerge: ['xAxis', 'yAxis'], lazyUpdate: true });
         }
         else if (viz.type === 'graph') {
             const allLinks = [];
@@ -589,14 +767,14 @@ function renderDirtyVisualizations(timestamp) {
             });
             viz.chartInstance.setOption({
                 series: [{ data: Array.from(viz.agentDataMap.values()), links: allLinks }]
-            });
+            }, { lazyUpdate: true });
         }
         else if (viz.type === 'bar') {
             if (!viz.barCategories) viz.barCategories = [];
             viz.chartInstance.setOption({
                 xAxis: { data: viz.barCategories },
                 series: [{ data: viz.barCategories.map(c => viz.barCounts.get(c) || 0) }]
-            });
+            }, { lazyUpdate: true });
         }
         else if (viz.type === 'line') {
             const series = [];
@@ -608,17 +786,16 @@ function renderDirtyVisualizations(timestamp) {
                     name: agent,
                     type: 'line',
                     smooth: false,
-                    showSymbol: false, // Critical optimization: disables thousands of circle point DOM updates
+                    showSymbol: false,
                     data: hist
                 });
                 seriesCount++;
             });
-            viz.chartInstance.setOption({ series: series }, { replaceMerge: ['series'] });
+            viz.chartInstance.setOption({ series: series }, { replaceMerge: ['series'], lazyUpdate: true });
         }
     });
 
     dirtyVisualizations.clear();
-    if (dirtyVisualizations.size > 0) scheduleRender();
 }
 
 export function setupVizModal() {
@@ -665,20 +842,7 @@ export function setupVizModal() {
         visualizationsConfig.push(newVizConfig);
         saveConfig();
         createVisualizationWidget(newVizConfig);
-
-        let metricName = xaxis;
-        if (type === 'scatter' || type === 'heatmap') {
-            metricName = `${xaxis},${yaxis}`;
-            if (type === 'heatmap' && zaxis) {
-                metricName += `,${zaxis}`;
-            }
-        }
-
-        sendGlobalCommandWithPayload("deployment", {
-            command: "SUBSCRIBE_METRICS",
-            category: category,
-            metric: metricName
-        });
+        subscribeVisualization(newVizConfig);
 
         modal.style.display = 'none';
 
@@ -715,10 +879,8 @@ export function removeAgentFromVisualizations(agentName) {
         }
 
         if (changed) {
-            if (viz.type === 'bar') {
-                if (previousValue !== undefined) {
-                    viz.barCounts.set(previousValue, Math.max(0, (viz.barCounts.get(previousValue) || 1) - 1));
-                }
+            if (viz.type === 'bar' && previousValue !== undefined) {
+                viz.barCounts.set(previousValue, Math.max(0, (viz.barCounts.get(previousValue) || 1) - 1));
             }
             dirtyVisualizations.add(viz.id);
             scheduleRender();

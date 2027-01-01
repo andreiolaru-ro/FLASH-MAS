@@ -1,0 +1,24 @@
+ui:
+  sidepanelOpen: true
+  deploySectionOpen: false
+  vizSectionOpen: true
+  selectedEntities:
+    - cell_5_1
+    - cell_6_2
+
+visualizations:
+  - id: viz_gol_grid
+    title: Gosper Glider Gun
+    type: scatter
+    targetCategory: cell
+    xAxisProperty: x
+    yAxisProperty: y
+    widthClass: w-100
+    heightClass: h-3
+  - id: viz_gol_state
+    title: Alive vs Dead
+    type: bar
+    targetCategory: cell
+    xAxisProperty: state
+    widthClass: w-33
+    heightClass: h-2

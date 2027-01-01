@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.stream.Collectors;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import net.xqhs.flash.core.Entity;
 import net.xqhs.flash.core.Entity.EntityProxy;
@@ -30,7 +32,8 @@ public class Simulation extends Node implements EntityProxy<Simulation> {
 	// as the lastInstance on start() and uses the latch to signal completion.
 	private static volatile Simulation lastInstance;
 	private final CountDownLatch		completionLatch		= new CountDownLatch(1);
-	
+	protected Map<String, Entity<?>> simulationObjectsByName = new ConcurrentHashMap<>();
+
 	@Override
 	public void registerEntity(String entityType, Entity<?> entity, String entityName) {
 		super.registerEntity(entityType, entity, entityName);
@@ -38,11 +41,38 @@ public class Simulation extends Node implements EntityProxy<Simulation> {
 			simulationContexts.add((SimulationContext) entity);
 		else {
 			simulationObjects.add(entity);
+			String key = entityName != null ? entityName : entity.getName();
+			if(key != null)
+				simulationObjectsByName.put(key, entity);
 			if(!deregistered.isEmpty())
 				deregistered.remove(entity);
 		}
 	}
-	
+
+	public Entity<?> getSimulationObject(String entityName) {
+		return entityName != null ? simulationObjectsByName.get(entityName) : null;
+	}
+
+	public void deregisterEntity(Entity<?> entity) {
+		if(simulationObjects.remove(entity)) {
+			if(entity.getName() != null)
+				simulationObjectsByName.remove(entity.getName(), entity);
+			deregistered.add(entity);
+		}
+	}
+
+	public void deregisterEntity(EntityProxy<?> proxy) {
+		simulationObjects.removeIf(entity -> {
+			boolean match = entity == proxy || entity.asContext() == proxy;
+			if(match) {
+				if(entity.getName() != null)
+					simulationObjectsByName.remove(entity.getName(), entity);
+				deregistered.add(entity);
+			}
+			return match;
+		});
+	}
+
 	public void registerExecutor(SimulationExecutor _executor) {
 		this.executor = _executor;
 		lf("Executor registered");
@@ -58,20 +88,6 @@ public class Simulation extends Node implements EntityProxy<Simulation> {
 
 	public PylonProxy getSimulationPylonProxy() {
 		return nodePylonProxy;
-	}
-
-	public void deregisterEntity(Entity<?> entity) {
-		if(simulationObjects.remove(entity))
-			deregistered.add(entity);
-	}
-
-	public void deregisterEntity(EntityProxy<?> proxy) {
-		simulationObjects.removeIf(entity -> {
-			boolean match = entity == proxy || entity.asContext() == proxy;
-			if(match)
-				deregistered.add(entity);
-			return match;
-		});
 	}
 	
 	@Override

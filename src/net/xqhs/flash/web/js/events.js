@@ -103,6 +103,14 @@ export function sendDeployCommand(ip, rawArguments) {
  * @param {Object} message - The parsed JSON message received from the server.
  */
 function recvMessage(message) {
+    if (message.scope === 'metrics') {
+        if (message.subject === 'batch' && message.content) {
+            loadVisualizations().then(viz => viz.handleCompactMetricBatch(message.content));
+        } else if (message.subject === 'aggregated' && message.content) {
+            loadVisualizations().then(viz => viz.handleAggregatedMetricBatch(message.content));
+        }
+        return;
+    }
     if (message.scope === 'updates' && message.subject === 'batch') {
         const batch = message.content;
         Object.entries(batch).forEach(([agentName, ports]) => {
@@ -154,6 +162,18 @@ function recvMessage(message) {
             import("./ui.js").then(ui => {
                 ui.renderDaemonList(message.content.list);
             });
+            return;
+        }
+
+        if (message.subject === 'ui-config') {
+            if (message.content && message.content.yaml) {
+                try {
+                    const parsed = jsyaml.load(message.content.yaml);
+                    loadVisualizations().then(viz => viz.applyFullConfig(parsed));
+                } catch (err) {
+                    console.error("Failed to parse server ui-config YAML:", err);
+                }
+            }
             return;
         }
         return;

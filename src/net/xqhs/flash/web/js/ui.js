@@ -159,11 +159,22 @@ function addDaemonCard(ip, container, initialArgs = "") {
 
 /**
  * Refreshes the list of entities in the side panel.
- * Groups entities by their prefix to prevent the sidebar from becoming overloaded.
+ * Groups entities by their prefix and caps rendered DOM rows per group
+ * so large simulations do not freeze the browser.
  */
 export function updateEntitiesList() {
     const activeList = $('#entities-list');
     const inactiveList = $('#inactive-entities-list');
+    if (pendingSelectedEntities.size > 0) {
+        for (const entityName of [...pendingSelectedEntities]) {
+            if (entityName in appContext.entities) {
+                if (!appContext.selectedEntities.includes(entityName)) {
+                    appContext.selectedEntities.push(entityName);
+                }
+                pendingSelectedEntities.delete(entityName);
+            }
+        }
+    }
     activeList.empty();
     inactiveList.empty();
 
@@ -174,12 +185,12 @@ export function updateEntitiesList() {
     for (let [entityName, entity] of Object.entries(appContext.entities)) {
         let isInactive = false;
         let isAgent = false;
-        if(entity.data) {
-            for(let key in entity.data) {
-                if(entity.data[key].value === "INACTIVE") {
+        if (entity.data) {
+            for (let key in entity.data) {
+                if (entity.data[key].value === "INACTIVE") {
                     isInactive = true;
                 }
-                if(entity.data[key].port === "standard-status") {
+                if (entity.data[key].port === "standard-status") {
                     isAgent = true;
                 }
             }
@@ -196,14 +207,33 @@ export function updateEntitiesList() {
     }
 
     function renderGroups(groupsObj, containerDiv, isInactiveList = false) {
+        const MAX_VISIBLE_PER_GROUP = 100;
+
         for (let [groupName, members] of Object.entries(groupsObj)) {
             members.sort((a, b) => {
                 if (a.isInactive && !b.isInactive) return -1;
                 if (!a.isInactive && b.isInactive) return 1;
-                return a.entityName.localeCompare(b.entityName, undefined, {numeric: true});
+                return a.entityName.localeCompare(b.entityName, undefined, { numeric: true });
             });
 
-            const groupDetails = $('<details>').addClass('side-group').css({'margin-bottom': '10px'});
+            // Always include already-selected entities first, then fill up to MAX_VISIBLE_PER_GROUP
+            const visibleMembers = [];
+            const seen = new Set();
+            for (const m of members) {
+                if (appContext.selectedEntities.includes(m.entityName)) {
+                    visibleMembers.push(m);
+                    seen.add(m.entityName);
+                }
+            }
+            for (const m of members) {
+                if (visibleMembers.length >= MAX_VISIBLE_PER_GROUP) break;
+                if (!seen.has(m.entityName)) {
+                    visibleMembers.push(m);
+                    seen.add(m.entityName);
+                }
+            }
+
+            const groupDetails = $('<details>').addClass('side-group').css({ 'margin-bottom': '10px' });
             if (isInactiveList) {
                 groupDetails.prop('open', true);
             }
@@ -213,23 +243,23 @@ export function updateEntitiesList() {
             const warningIcon = isInactiveList ? '<span class="material-icons" style="font-size:16px; margin-right:5px;">error_outline</span>' : '';
 
             const groupSummary = $('<summary>').css({
-                'padding': '10px', 
-                'background': summaryBg, 
+                'padding': '10px',
+                'background': summaryBg,
                 'color': summaryColor,
-                'cursor': 'pointer', 
-                'font-weight': 'bold', 
-                'display': 'flex', 
+                'cursor': 'pointer',
+                'font-weight': 'bold',
+                'display': 'flex',
                 'align-items': 'center',
                 'border-radius': '4px',
                 'user-select': 'none',
                 'border': isInactiveList ? '1px solid #ef9a9a' : 'none'
             });
-            
-            const groupCheckbox = $('<input>').attr('type', 'checkbox').css({'margin-right': '10px', 'transform': 'scale(1.2)'})
+
+            const groupCheckbox = $('<input>').attr('type', 'checkbox').css({ 'margin-right': '10px', 'transform': 'scale(1.2)' })
                 .on('click', e => e.stopPropagation())
                 .on('change', e => {
                     const isChecked = e.target.checked;
-                    members.forEach(m => {
+                    visibleMembers.forEach(m => {
                         handleEntityCheckboxChange(isChecked, m.entityName, false);
                     });
                     updateSelectedEntities();
@@ -238,16 +268,16 @@ export function updateEntitiesList() {
 
             groupSummary.append(groupCheckbox, $(`<span>${warningIcon}${groupName} (${members.length})</span>`));
             groupDetails.append(groupSummary);
-            
+
             const groupContent = $('<div>').addClass('side-group-content').css({
-                'padding-left': '10px', 
-                'max-height': '350px', 
+                'padding-left': '10px',
+                'max-height': '350px',
                 'overflow-y': 'auto',
                 'border-left': '2px solid #e0e0e0',
                 'margin-left': '5px'
             });
 
-            members.forEach(m => {
+            visibleMembers.forEach(m => {
                 const { entityName, entity, isAgent, isInactive } = m;
                 const selected = appContext.selectedEntities.includes(entityName);
                 if (selected) selectedEntities.push(entityName);
@@ -257,7 +287,7 @@ export function updateEntitiesList() {
                     .attr('checked', selected)
                     .on('change', e => handleEntityCheckboxChange(e.target.checked, entityName, true))
                     .on('click', e => e.stopPropagation());
-                
+
                 const label = $('<label>').text(entityName)
                     .addClass('entity-label').attr('for', entityName + '-checkbox')
                     .css({
@@ -270,11 +300,11 @@ export function updateEntitiesList() {
                     'padding': '8px 5%',
                     'background': isInactive ? '#fff5f5' : 'transparent'
                 })
-                .append(checkbox, label)
-                .on('click', function () {
-                    checkbox.prop('checked', !checkbox.prop('checked'));
-                    checkbox.trigger('change');
-                });
+                    .append(checkbox, label)
+                    .on('click', function () {
+                        checkbox.prop('checked', !checkbox.prop('checked'));
+                        checkbox.trigger('change');
+                    });
 
                 if (isAgent) {
                     const statusIndicator = $('<div>').addClass('entity-status-indicator')
@@ -285,7 +315,15 @@ export function updateEntitiesList() {
 
                 groupContent.append(entityItem);
             });
-            
+
+            if (members.length > visibleMembers.length) {
+                groupContent.append(
+                    $('<div>')
+                        .text(`Showing ${visibleMembers.length} of ${members.length} entities`)
+                        .css({ padding: '6px 5%', fontSize: '0.8em', color: '#666', fontStyle: 'italic' })
+                );
+            }
+
             groupDetails.append(groupContent);
             containerDiv.append(groupDetails);
         }
@@ -556,6 +594,65 @@ export function killAllJVMs() {
 export function killAllDaemons() {
     if(confirm("⚠️ CRITICAL WARNING\nThis will shut down ALL remote Daemons.\nYou will have to manually restart them on each machine.")) {
         sendGlobalCommand("KILL_ALL_DAEMONS");
+    }
+}
+
+let pendingSelectedEntities = new Set();
+
+/**
+ * Captures the current global UI state (panel open/closed states and selected entities)
+ * for YAML export.
+ */
+export function getUiState() {
+    const deploySection = document.querySelector('.deploy-section');
+    const vizSection = document.querySelector('.viz-section');
+    return {
+        sidepanelOpen: $('#sidepanel').hasClass('open'),
+        deploySectionOpen: deploySection ? deploySection.open : true,
+        vizSectionOpen: vizSection ? vizSection.open : true,
+        selectedEntities: [...appContext.selectedEntities],
+    };
+}
+
+/**
+ * Applies a UI configuration object loaded from boot `ui-config` or YAML import.
+ */
+export function applyUiConfig(uiConfig) {
+    if (!uiConfig || typeof uiConfig !== 'object') return;
+
+    if (typeof uiConfig.sidepanelOpen === 'boolean') {
+        if (uiConfig.sidepanelOpen) {
+            $('#sidepanel').addClass('open');
+            $('#main-content').addClass('collapsed');
+            $('#sidepanel-btn').hide();
+        } else {
+            $('#sidepanel').removeClass('open');
+            $('#main-content').removeClass('collapsed');
+            $('#sidepanel-btn').show();
+        }
+        setTimeout(() => window.dispatchEvent(new Event('resize')), 350);
+    }
+
+    if (typeof uiConfig.deploySectionOpen === 'boolean') {
+        const deploySection = document.querySelector('.deploy-section');
+        if (deploySection) deploySection.open = uiConfig.deploySectionOpen;
+    }
+
+    if (typeof uiConfig.vizSectionOpen === 'boolean') {
+        const vizSection = document.querySelector('.viz-section');
+        if (vizSection) vizSection.open = uiConfig.vizSectionOpen;
+    }
+
+    if (Array.isArray(uiConfig.selectedEntities)) {
+        pendingSelectedEntities = new Set(uiConfig.selectedEntities);
+        appContext.selectedEntities = [];
+        for (const entityName of [...pendingSelectedEntities]) {
+            if (entityName in appContext.entities) {
+                appContext.selectedEntities.push(entityName);
+                pendingSelectedEntities.delete(entityName);
+            }
+        }
+        updateEntitiesList();
     }
 }
 

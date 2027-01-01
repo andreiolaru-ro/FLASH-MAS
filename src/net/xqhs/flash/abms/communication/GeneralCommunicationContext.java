@@ -1,7 +1,6 @@
 package net.xqhs.flash.abms.communication;
 
 import java.util.Map;
-import java.util.Optional;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -44,20 +43,9 @@ public class GeneralCommunicationContext extends CommunicationContext
 		if(to == null)
 			return ler(false, "Target empty in wave", wave);
 
-		Optional<Entity<?>> targetEntity = simulation != null
-				? simulation.getSimulationObjects().stream().filter(e -> to.equals(e.getName())).findFirst()
-				: Optional.empty();
-		boolean isSimulatedAgent = targetEntity.isPresent()
-				&& (targetEntity.get() instanceof SteppableEntity || targetEntity.get() instanceof Patch);
-		// Deliver immediately to non-steppable infrastructure entities (M&C, Simulation/Node) so control
-		// commands and monitoring updates work even while the simulation executor is paused or stopped.
-		// Messages targeting simulated agents remain queued in pendingWaves for step-synchronized delivery.
-		if(!isSimulatedAgent && receivers.containsKey(to)) {
-			receivers.get(to).receive(wave);
-			return true;
-		}
-		if(!targetEntity.isPresent())
-			return ler(false, "Target empty or not found in wave", wave);
+		Entity<?> targetEntity = simulation != null ? simulation.getSimulationObject(to) : null;
+		boolean isSimulatedAgent = targetEntity != null
+				&& (targetEntity instanceof SteppableEntity || targetEntity instanceof Patch);
 
 		String[] dests = wave.getDestinationElements();
 		boolean isRemoteControl = dests.length > 1 && "remote".equals(dests[1]);
@@ -66,6 +54,8 @@ public class GeneralCommunicationContext extends CommunicationContext
 			receivers.get(to).receive(wave);
 			return true;
 		}
+		if(targetEntity == null)
+			return ler(false, "Target empty or not found in wave", wave);
 
 		pendingWaves.add(wave);
 		return true;
@@ -80,9 +70,8 @@ public class GeneralCommunicationContext extends CommunicationContext
 				lw("Empty target in wave", wave);
 				continue;
 			}
-			Optional<Entity<?>> target = simulation.getSimulationObjects().stream()
-					.filter(e -> to.equals(e.getName())).findFirst();
-			if(target.isPresent())
+			Entity<?> target = simulation != null ? simulation.getSimulationObject(to) : null;
+			if(target != null)
 				deliverToEntity(to, wave);
 			else
 				lw("Message target disappeared", to);

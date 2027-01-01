@@ -125,11 +125,21 @@ public class NodeLoader implements Loader<Node> {
 		// and register the central monitoring and control entity in its context
 		lp.li("Node [] is central node.", node.getName());
 		CentralMonitoringAndControlEntity centralEntity = new CentralMonitoringAndControlEntity();
-		centralEntity.configure(new MultiTreeMap()
+		MultiTreeMap centralConfig = new MultiTreeMap()
 				.addSingleValue(DeploymentConfiguration.NAME_ATTRIBUTE_NAME,
 						DeploymentConfiguration.CENTRAL_MONITORING_ENTITY_NAME)
 				.addAll(DeploymentConfiguration.CENTRAL_NODE_KEY,
-						nodeConfiguration.getValues(DeploymentConfiguration.CENTRAL_NODE_KEY)));
+						nodeConfiguration.getValues(DeploymentConfiguration.CENTRAL_NODE_KEY));
+		if(nodeConfiguration.containsKey(CentralMonitoringAndControlEntity.CONFIG_UI_KEY))
+			centralConfig.addOneValue(CentralMonitoringAndControlEntity.CONFIG_UI_KEY,
+					nodeConfiguration.getAValue(CentralMonitoringAndControlEntity.CONFIG_UI_KEY));
+		if(nodeConfiguration.containsKey(CentralMonitoringAndControlEntity.CONFIG_DAEMONS_KEY))
+			centralConfig.addAll(CentralMonitoringAndControlEntity.CONFIG_DAEMONS_KEY,
+					nodeConfiguration.getValues(CentralMonitoringAndControlEntity.CONFIG_DAEMONS_KEY));
+		if(nodeConfiguration.containsKey(CategoryName.PACKAGE.s()))
+			centralConfig.addAll(CategoryName.PACKAGE.s(),
+					nodeConfiguration.getValues(CategoryName.PACKAGE.s()));
+		centralEntity.configure(centralConfig);
 		centralEntity.addGeneralContext(node.nodePylonProxy);
 		node.registerEntity(DeploymentConfiguration.MONITORING_TYPE, centralEntity,
 				DeploymentConfiguration.CENTRAL_MONITORING_ENTITY_NAME);

@@ -18,12 +18,25 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+
+import java.io.IOException;
+import java.io.StringWriter;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.stream.JsonWriter;
 
 import io.vertx.core.AbstractVerticle;
 import io.vertx.core.Promise;
@@ -90,11 +103,57 @@ public class WebEntity extends CentralGUI {
 	/** Is the web server started? */
 	protected boolean isRunning = false;
 
+	private long flushCount = 0;
+
 	/**
 	 * Accumulated updates pending to be sent to the GUI: entity → port/metric → role → value.
 	 * Latest-wins per port — a new update on the same port replaces the previous one.
 	 */
 	protected final Map<String, Map<String, Map<String, String>>> pendingUpdates = new ConcurrentHashMap<>();
+
+	/**
+	 * Dedicated latest-wins metric buffer (entity -> metricName -> value), kept separate from GUI port
+	 * updates to avoid per-metric wrapper map allocations and allow lock-free atomic swaps on flush.
+	 */
+	protected final AtomicReference<ConcurrentHashMap<String, Map<String, String>>> pendingMetrics =
+			new AtomicReference<>(new ConcurrentHashMap<>());
+
+	/** Active browser sockets; skips serialization completely when no client is connected. */
+	protected final Set<Object> connectedSockets = ConcurrentHashMap.newKeySet();
+
+	/** Active visualization subscriptions used for server-side aggregation at high agent counts. */
+	protected final Map<String, PlotSpec> activePlots = new ConcurrentHashMap<>();
+
+	/** Switch from raw per-agent streaming to server-side plot aggregation above this batch size. */
+	protected static final int HIGH_SCALE_THRESHOLD = 2000;
+	/** Set to false to benchmark raw per-agent streaming; true to enable server-side aggregation. */
+	protected static final boolean ENABLE_SERVER_AGGREGATION = true;
+	/** Maximum points sent to the browser per scatter plot per flush in high-scale mode. */
+	protected static final int MAX_SCATTER_SAMPLE = 8000;
+	/** Maximum grid resolution along each axis for server-aggregated heatmaps. */
+	protected static final int MAX_HEATMAP_BINS = 50;
+
+	protected static class PlotSpec {
+		final String id;
+		final String type;
+		final String categoryPrefix;
+		final String xProp;
+		final String yProp;
+		final String zProp;
+
+		PlotSpec(String id, String type, String categoryPrefix, String xProp, String yProp, String zProp) {
+			this.id = id;
+			this.type = type;
+			this.categoryPrefix = categoryPrefix != null ? categoryPrefix : "";
+			this.xProp = xProp != null ? xProp : "";
+			this.yProp = yProp != null ? yProp : "";
+			this.zProp = zProp != null ? zProp : "";
+		}
+
+		boolean matches(String agentName) {
+			return categoryPrefix.isEmpty() || agentName.startsWith(categoryPrefix);
+		}
+	}
 
 	/**
 	 * How often (ms) WebEntity flushes accumulated updates to the GUI.
@@ -144,16 +203,19 @@ public class WebEntity extends CentralGUI {
 			// mount the bridge on the router
 			router.mountSubRouter(WS_ENDPOINT, sockJSHandler.bridge(options, bridgeEvent -> {
 				try {
-					if (bridgeEvent.type() == BridgeEventType.SOCKET_CREATED) {
+					if (bridgeEvent.type() == BridgeEventType.SOCKET_CREATED && bridgeEvent.socket() != null) {
+						connectedSockets.add(bridgeEvent.socket());
 						li("Socket created: []", bridgeEvent.socket().remoteAddress());
 					}
-					else if (bridgeEvent.type() == BridgeEventType.REGISTER) {
+					else if (bridgeEvent.type() == BridgeEventType.REGISTER && bridgeEvent.socket() != null) {
+						connectedSockets.add(bridgeEvent.socket());
 						li("Registering client []", bridgeEvent.socket().remoteAddress());
 					}
-					else if (bridgeEvent.type() == BridgeEventType.UNREGISTER) {
+					else if (bridgeEvent.type() == BridgeEventType.UNREGISTER && bridgeEvent.socket() != null) {
 						li("Unregistering client []", bridgeEvent.socket().remoteAddress());
 					}
-					else if (bridgeEvent.type() == BridgeEventType.SOCKET_CLOSED) {
+					else if (bridgeEvent.type() == BridgeEventType.SOCKET_CLOSED && bridgeEvent.socket() != null) {
+						connectedSockets.remove(bridgeEvent.socket());
 						li("Socket closed: []", bridgeEvent.socket().remoteAddress());
 					}
 				} catch (Exception e) {
@@ -195,6 +257,23 @@ public class WebEntity extends CentralGUI {
 
 					if (msg.has("command")) {
 						opName = msg.get("command").getAsString();
+					}
+
+					if ("SUBSCRIBE_METRICS".equals(opName) && msg.has("vizId")) {
+						String vizId = msg.get("vizId").getAsString();
+						String vizType = msg.has("vizType") ? msg.get("vizType").getAsString() : "";
+						String category = msg.has("category") ? msg.get("category").getAsString() : "";
+						String xProp = msg.has("xProp") ? msg.get("xProp").getAsString() : "";
+						String yProp = msg.has("yProp") ? msg.get("yProp").getAsString() : "";
+						String zProp = msg.has("zProp") ? msg.get("zProp").getAsString() : "";
+						activePlots.put(vizId, new PlotSpec(vizId, vizType, category, xProp, yProp, zProp));
+					} else if ("UNSUBSCRIBE_VIZ".equals(opName)) {
+						String vizId = msg.has("vizId") ? msg.get("vizId").getAsString() : "*";
+						if ("*".equals(vizId))
+							activePlots.clear();
+						else
+							activePlots.remove(vizId);
+						return;
 					}
 
 					AgentWave wave = new AgentWave();
@@ -412,6 +491,12 @@ public class WebEntity extends CentralGUI {
 			sendToClient(buildMessage("global", "node-configs", content));
 			return true;
 		}
+		if(CentralMonitoringAndControlEntity.Operations.SEND_UI_CONFIG.toString().equals(wave.getFirstDestinationElement())) {
+			JsonObject content = new JsonObject();
+			content.addProperty("yaml", wave.getValue("yaml"));
+			sendToClient(buildMessage("global", "ui-config", content));
+			return true;
+		}
 		super.sendOutput(wave);
 		li("Accumulating output wave: []", wave.toString());
 
@@ -430,19 +515,18 @@ public class WebEntity extends CentralGUI {
 	}
 
 	/**
-	 * Accumulates metric key-value pairs for the given entity.
-	 * Each metric is stored as a separate port entry with a single {@code "value"} role.
-	 * Called from {@link net.xqhs.flash.remoteOperation.CentralMonitoringAndControlEntity} on {@code RECEIVE_METRIC}.
-	 *
-	 * @param entity  the source entity name.
-	 * @param metrics map of metric name → current string value.
+	 * Accumulates metric key-value pairs for the given entity without intermediate wrapper maps.
+	 * Uses copy-on-merge only when the same entity reports multiple waves within one flush window.
 	 */
 	public void accumulateMetric(String entity, Map<String, String> metrics) {
-		for(Map.Entry<String, String> e : metrics.entrySet()) {
-			Map<String, String> valueMap = new LinkedHashMap<>();
-			valueMap.put("value", e.getValue());
-			accumulate(entity, e.getKey(), valueMap);
-		}
+		if (metrics == null || metrics.isEmpty())
+			return;
+		pendingMetrics.get().merge(entity, metrics, (existing, incoming) -> {
+			Map<String, String> merged = new HashMap<>(existing.size() + incoming.size());
+			merged.putAll(existing);
+			merged.putAll(incoming);
+			return merged;
+		});
 	}
 
 	/**
@@ -464,20 +548,300 @@ public class WebEntity extends CentralGUI {
 	 * Called periodically by the Vertx timer started in {@link #start()}.
 	 */
 	protected void flushUpdates() {
-		if(pendingUpdates.isEmpty())
+		// 1. Standard GUI port updates (entity control cards)
+		if (!pendingUpdates.isEmpty()) {
+			if (!connectedSockets.isEmpty()) {
+				JsonObject batch = new JsonObject();
+				pendingUpdates.forEach((entity, ports) -> {
+					JsonObject entityJson = new JsonObject();
+					ports.forEach((port, roles) -> {
+						JsonObject rolesJson = new JsonObject();
+						roles.forEach(rolesJson::addProperty);
+						entityJson.add(port, rolesJson);
+					});
+					batch.add(entity, entityJson);
+				});
+				sendToClient(buildMessage("updates", "batch", batch));
+			}
+			pendingUpdates.clear();
+		}
+
+		// 2. Metrics flush (atomic swap prevents dropping updates arriving mid-flush)
+		ConcurrentHashMap<String, Map<String, String>> snapshot = pendingMetrics.getAndSet(new ConcurrentHashMap<>());
+		if (snapshot.isEmpty() || connectedSockets.isEmpty())
 			return;
-		JsonObject batch = new JsonObject();
-		pendingUpdates.forEach((entity, ports) -> {
-			JsonObject entityJson = new JsonObject();
-			ports.forEach((port, roles) -> {
-				JsonObject rolesJson = new JsonObject();
-				roles.forEach(rolesJson::addProperty);
-				entityJson.add(port, rolesJson);
-			});
-			batch.add(entity, entityJson);
-		});
-		pendingUpdates.clear();
-		sendToClient(buildMessage("updates", "batch", batch));
+
+		try {
+			long t0 = System.nanoTime();
+			boolean aggregated = ENABLE_SERVER_AGGREGATION
+					&& snapshot.size() > HIGH_SCALE_THRESHOLD
+					&& !activePlots.isEmpty();
+			String payload = aggregated
+					? serializeAggregatedMetrics(snapshot)
+					: serializeCompactMetricBatch(snapshot);
+			sendToClient(payload);
+
+			// --- BENCHMARK LOG ---
+			flushCount++;
+			if (flushCount % 25 == 0) {
+				double serializeMs = (System.nanoTime() - t0) / 1_000_000.0;
+				String line = String.format(
+						"[Benchmark] webFlush=%d | mode=%s | agents=%d | serialize=%.2f ms | payload=%.1f KB%n",
+						flushCount, aggregated ? "aggregated" : "raw", snapshot.size(),
+						serializeMs, payload.length() / 1024.0);
+				System.out.print(line);
+				try {
+					Files.writeString(Path.of("benchmark_results.log"), line,
+							StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+				} catch (IOException ignored) {}
+			}
+			// --- END BENCHMARK LOG ---
+		} catch (IOException e) {
+			le("Failed to serialize metric batch: []", e.getMessage());
+		}
+	}
+
+	/**
+	 * Streams compact per-agent metrics using {@link JsonWriter} (no intermediate Gson DOM tree).
+	 */
+	protected String serializeCompactMetricBatch(Map<String, Map<String, String>> snapshot) throws IOException {
+		StringWriter sw = new StringWriter(Math.min(snapshot.size() * 64, 1 << 20));
+		try (JsonWriter w = new JsonWriter(sw)) {
+			w.beginObject();
+			w.name(MESSAGE_SCOPE).value("metrics");
+			w.name(MESSAGE_SUBJECT).value("batch");
+			w.name(MESSAGE_CONTENT).beginObject();
+			for (Entry<String, Map<String, String>> entry : snapshot.entrySet()) {
+				w.name(entry.getKey()).beginObject();
+				for (Entry<String, String> m : entry.getValue().entrySet()) {
+					w.name(m.getKey()).value(m.getValue());
+				}
+				w.endObject();
+			}
+			w.endObject();
+			w.endObject();
+		}
+		return sw.toString();
+	}
+
+	/**
+	 * Computes exact aggregates (bar, line, heatmap) and bounded uniform samples (scatter) across
+	 * arbitrarily large agent populations so browser payloads stay compact and smooth.
+	 */
+	protected String serializeAggregatedMetrics(Map<String, Map<String, String>> snapshot) throws IOException {
+		StringWriter sw = new StringWriter(32_768);
+		try (JsonWriter w = new JsonWriter(sw)) {
+			w.beginObject();
+			w.name(MESSAGE_SCOPE).value("metrics");
+			w.name(MESSAGE_SUBJECT).value("aggregated");
+			w.name(MESSAGE_CONTENT).beginObject();
+			w.name("totalAgents").value(snapshot.size());
+			w.name("plots").beginObject();
+
+			for (PlotSpec plot : activePlots.values()) {
+				w.name(plot.id).beginObject();
+				w.name("type").value(plot.type);
+
+				switch (plot.type) {
+					case "bar":
+						writeBarAggregate(w, plot, snapshot);
+						break;
+					case "line":
+						writeLineAggregate(w, plot, snapshot);
+						break;
+					case "heatmap":
+						writeHeatmapAggregate(w, plot, snapshot);
+						break;
+					case "scatter":
+						writeScatterSample(w, plot, snapshot);
+						break;
+					default:
+						break;
+				}
+				w.endObject();
+			}
+
+			w.endObject();
+			w.endObject();
+			w.endObject();
+		}
+		return sw.toString();
+	}
+
+	private void writeBarAggregate(JsonWriter w, PlotSpec plot, Map<String, Map<String, String>> snapshot)
+			throws IOException {
+		Map<String, Integer> counts = new LinkedHashMap<>();
+		int matched = 0;
+		for (Entry<String, Map<String, String>> e : snapshot.entrySet()) {
+			if (!plot.matches(e.getKey())) continue;
+			String val = e.getValue().get(plot.xProp);
+			if (val != null) {
+				counts.merge(val, 1, Integer::sum);
+				matched++;
+			}
+		}
+		w.name("total").value(matched);
+		w.name("counts").beginObject();
+		for (Entry<String, Integer> c : counts.entrySet()) {
+			w.name(c.getKey()).value(c.getValue());
+		}
+		w.endObject();
+	}
+
+	private void writeLineAggregate(JsonWriter w, PlotSpec plot, Map<String, Map<String, String>> snapshot)
+			throws IOException {
+		double sum = 0.0;
+		double min = Double.POSITIVE_INFINITY;
+		double max = Double.NEGATIVE_INFINITY;
+		int count = 0;
+		for (Entry<String, Map<String, String>> e : snapshot.entrySet()) {
+			if (!plot.matches(e.getKey())) continue;
+			double v = parseDoubleOrNaN(e.getValue().get(plot.xProp));
+			if (!Double.isNaN(v)) {
+				sum += v;
+				if (v < min) min = v;
+				if (v > max) max = v;
+				count++;
+			}
+		}
+		w.name("total").value(count);
+		if (count > 0) {
+			w.name("mean").value(Math.round((sum / count) * 100.0) / 100.0);
+			w.name("min").value(Math.round(min * 100.0) / 100.0);
+			w.name("max").value(Math.round(max * 100.0) / 100.0);
+		}
+	}
+
+	private void writeHeatmapAggregate(JsonWriter w, PlotSpec plot, Map<String, Map<String, String>> snapshot)
+			throws IOException {
+		double minX = Double.POSITIVE_INFINITY, maxX = Double.NEGATIVE_INFINITY;
+		double minY = Double.POSITIVE_INFINITY, maxY = Double.NEGATIVE_INFINITY;
+		int matched = 0;
+		boolean hasZ = !plot.zProp.isEmpty();
+
+		for (Entry<String, Map<String, String>> e : snapshot.entrySet()) {
+			if (!plot.matches(e.getKey())) continue;
+			Map<String, String> m = e.getValue();
+			double x = parseDoubleOrNaN(m.get(plot.xProp));
+			double y = parseDoubleOrNaN(m.get(plot.yProp));
+			if (Double.isNaN(x) || Double.isNaN(y)) continue;
+			if (x < minX) minX = x;
+			if (x > maxX) maxX = x;
+			if (y < minY) minY = y;
+			if (y > maxY) maxY = y;
+			matched++;
+		}
+
+		w.name("total").value(matched);
+		if (matched == 0) {
+			w.name("categoriesX").beginArray().endArray();
+			w.name("categoriesY").beginArray().endArray();
+			w.name("cells").beginArray().endArray();
+			return;
+		}
+
+		double spanX = Math.max(1.0, maxX - minX);
+		double spanY = Math.max(1.0, maxY - minY);
+		int binsX = Math.min(MAX_HEATMAP_BINS, Math.max(1, (int) Math.ceil(spanX) + 1));
+		int binsY = Math.min(MAX_HEATMAP_BINS, Math.max(1, (int) Math.ceil(spanY) + 1));
+		double stepX = (maxX - minX + 1e-9) / binsX;
+		double stepY = (maxY - minY + 1e-9) / binsY;
+		if (stepX <= 0) stepX = 1.0;
+		if (stepY <= 0) stepY = 1.0;
+
+		double[] binSum = new double[binsX * binsY];
+		int[] binCount = new int[binsX * binsY];
+
+		for (Entry<String, Map<String, String>> e : snapshot.entrySet()) {
+			if (!plot.matches(e.getKey())) continue;
+			Map<String, String> m = e.getValue();
+			double x = parseDoubleOrNaN(m.get(plot.xProp));
+			double y = parseDoubleOrNaN(m.get(plot.yProp));
+			if (Double.isNaN(x) || Double.isNaN(y)) continue;
+			int bx = Math.min(binsX - 1, Math.max(0, (int) ((x - minX) / stepX)));
+			int by = Math.min(binsY - 1, Math.max(0, (int) ((y - minY) / stepY)));
+			int idx = bx * binsY + by;
+			binCount[idx]++;
+			if (hasZ) {
+				double z = parseDoubleOrNaN(m.get(plot.zProp));
+				if (!Double.isNaN(z)) binSum[idx] += z;
+			}
+		}
+
+		w.name("categoriesX").beginArray();
+		for (int i = 0; i < binsX; i++)
+			w.value(String.valueOf(Math.round(minX + i * stepX)));
+		w.endArray();
+
+		w.name("categoriesY").beginArray();
+		for (int j = 0; j < binsY; j++)
+			w.value(String.valueOf(Math.round(minY + j * stepY)));
+		w.endArray();
+
+		double minVal = Double.POSITIVE_INFINITY, maxVal = Double.NEGATIVE_INFINITY;
+		w.name("cells").beginArray();
+		for (int i = 0; i < binsX; i++) {
+			for (int j = 0; j < binsY; j++) {
+				int idx = i * binsY + j;
+				if (binCount[idx] == 0) continue;
+				double val = hasZ ? (binSum[idx] / binCount[idx]) : binCount[idx];
+				val = Math.round(val * 100.0) / 100.0;
+				if (val < minVal) minVal = val;
+				if (val > maxVal) maxVal = val;
+				w.beginArray().value(i).value(j).value(val).endArray();
+			}
+		}
+		w.endArray();
+		w.name("minVal").value(minVal == Double.POSITIVE_INFINITY ? 0 : minVal);
+		w.name("maxVal").value(maxVal == Double.NEGATIVE_INFINITY ? 100 : Math.max(maxVal, minVal + 1));
+	}
+
+	private void writeScatterSample(JsonWriter w, PlotSpec plot, Map<String, Map<String, String>> snapshot)
+			throws IOException {
+		int stride = Math.max(1, snapshot.size() / MAX_SCATTER_SAMPLE);
+		Map<String, List<Double>> byColor = new LinkedHashMap<>();
+		int matched = 0;
+		int shown = 0;
+
+		for (Entry<String, Map<String, String>> e : snapshot.entrySet()) {
+			if (!plot.matches(e.getKey())) continue;
+			Map<String, String> m = e.getValue();
+			double x = parseDoubleOrNaN(m.get(plot.xProp));
+			double y = parseDoubleOrNaN(m.get(plot.yProp));
+			if (Double.isNaN(x) || Double.isNaN(y)) continue;
+
+			if ((matched % stride == 0) && shown < MAX_SCATTER_SAMPLE) {
+				String color = m.getOrDefault("color", "#6200ea");
+				List<Double> coords = byColor.computeIfAbsent(color, k -> new ArrayList<>(512));
+				coords.add(x);
+				coords.add(y);
+				shown++;
+			}
+			matched++;
+		}
+
+		w.name("total").value(matched);
+		w.name("shown").value(shown);
+		w.name("series").beginObject();
+		for (Entry<String, List<Double>> s : byColor.entrySet()) {
+			w.name(s.getKey()).beginArray();
+			List<Double> coords = s.getValue();
+			for (int i = 0; i < coords.size(); i++) {
+				w.value(coords.get(i));
+			}
+			w.endArray();
+		}
+		w.endObject();
+	}
+
+	private static double parseDoubleOrNaN(String s) {
+		if (s == null || s.isEmpty())
+			return Double.NaN;
+		try {
+			return Double.parseDouble(s);
+		} catch (NumberFormatException e) {
+			return Double.NaN;
+		}
 	}
 
 	/**

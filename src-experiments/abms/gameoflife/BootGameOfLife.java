@@ -55,7 +55,7 @@ public class BootGameOfLife {
 		StringBuilder a = new StringBuilder();
 		a.append(" -load_order executor;context;agent");
 		a.append(" -package abms.gameoflife testing net.xqhs.flash.abms");
-		a.append(" -node sim classpath:Simulation central:web");
+		a.append(" -node sim classpath:Simulation central:web ui-config:src-experiments/abms/gameoflife/gol-ui.yml");
 		a.append(" -executor StepWise:StepWise steps:").append(steps).append(" stepPeriod:").append(stepPeriodMs);
 		a.append(" -context AgentManagement:agentManagement");
 		a.append(" -context GeneralCommunication:communication");

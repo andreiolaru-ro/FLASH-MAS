@@ -23,6 +23,12 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -50,6 +56,7 @@ import net.xqhs.flash.daemon.FlashMasDaemon;
 import net.xqhs.flash.gui.GUILoad;
 import net.xqhs.flash.gui.structure.Element;
 import net.xqhs.flash.web.WebEntity;
+import net.xqhs.flash.core.Loader;
 
 /**
  * This class is used to monitor and control the MAS.
@@ -76,6 +83,7 @@ public class CentralMonitoringAndControlEntity extends EntityCore<Pylon> {
 		PAUSE_APPLICATION,
 		CLIENT_CONNECTED,
 		SEND_NODE_CONFIGS,
+		SEND_UI_CONFIG,
 		CONNECT_DAEMON,
 		RESET_DAEMON_STATUSES,
 		GET_DAEMONS_LIST,
@@ -85,7 +93,7 @@ public class CentralMonitoringAndControlEntity extends EntityCore<Pylon> {
 		KILL_ALL_DAEMONS,
 		KEEP_ALIVE,
 		SUBSCRIBE_METRICS,
-		RECEIVE_METRIC
+		RECEIVE_METRIC,
 		;
 
 		/**
@@ -139,6 +147,17 @@ public class CentralMonitoringAndControlEntity extends EntityCore<Pylon> {
 	 * Configuration key for specifying remote daemons.
 	 */
 	public static final String CONFIG_DAEMONS_KEY = "remote.daemons";
+
+	/**
+	 * Configuration key for specifying a YAML file that pre-configures the web UI
+	 * (panel states, pre-selected entities, and dashboard visualizations).
+	 */
+	public static final String CONFIG_UI_KEY = "ui-config";
+
+	/**
+	 * Optional raw YAML content loaded from {@link #CONFIG_UI_KEY} to pre-configure connected web clients.
+	 */
+	protected String uiConfigYaml = null;
 
 	/**
 	 * Interval in seconds for pinging daemons to check connectivity.
@@ -334,6 +353,7 @@ public class CentralMonitoringAndControlEntity extends EntityCore<Pylon> {
 		String defaultArgs = "-loader agent:composite -node nodeC -pylon webSocket:clientPylon connectTo:ws://127.0.0.1:8886 -agent composite:AgentC -shard messaging -shard remoteOperation -shard swingGui from:basic-chat.yml -shard test.guiGeneration.BasicChatShard otherAgent:AgentA";
 
 		defaultNodeConfigurations.put("127.0.0.1", defaultArgs);
+		loadUiConfig(configuration);
 		for(String iface : configuration.getValues(DeploymentConfiguration.CENTRAL_NODE_KEY)) {
 			if(iface == null) {
 				lw("No interface specified. Defaulting to swing.");
@@ -647,7 +667,10 @@ public class CentralMonitoringAndControlEntity extends EntityCore<Pylon> {
 					allNodeEntities.put(node, new LinkedHashMap<>());
 				boolean isSimulationNode = wave.getContentElements().stream()
 						.anyMatch(en -> "executor".equals(wave.get(en)));
+				int registeredCount = 0;
+				int guiRegisteredCount = 0;
 				for(String entityName : wave.getContentElements()) {
+					registeredCount++;
 					String category = wave.get(entityName);
 					if(!allNodeEntities.get(node).containsKey(category))
 						allNodeEntities.get(node).put(category, new LinkedList<>());
@@ -681,10 +704,11 @@ public class CentralMonitoringAndControlEntity extends EntityCore<Pylon> {
 						}
 					}
 
-					li("Registered entity []/[] in []", category, entityName, node);
-
+					lf("Registered entity []/[] in []", category, entityName, node);
 					gui.updateGui(entityName, ed.getGuiSpecification());
+					guiRegisteredCount++;
 				}
+				li("Registered [] entities in [] ([] GUI cards created).", registeredCount, node, guiRegisteredCount);
 				if (gui instanceof WebEntity) {
 					WebEntity webGui = (WebEntity) gui;
 					webGui.sendToClient(WebEntity.buildMessage("global", "entities list", webGui.getEntities()));
@@ -692,17 +716,19 @@ public class CentralMonitoringAndControlEntity extends EntityCore<Pylon> {
 				return true;
 
 			case UPDATE_ENTITY_STATUS:
-				li("UPDATE_ENTITY_STATUS wave: []", wave);
+				if(!entitiesData.containsKey(sourceEntity))
+					return true;
+				lf("UPDATE_ENTITY_STATUS wave: []", wave);
 				Fields entityStatus = (Fields) wave.getObject(Fields.RUNNING_STATUS.name(), Fields.STATUS_UNKNOWN);
 				Fields appStatus = (Fields) wave.getObject(Fields.APPLICATION_STATUS.name(), Fields.STATUS_UNKNOWN);
 
-				if(!entitiesData.containsKey(sourceEntity) || !entitiesData.get(sourceEntity).registered)
+				if(!entitiesData.get(sourceEntity).registered)
 					lw("Entity [] not yet registered when [].", sourceEntity, op);
 
-				entitiesData.computeIfAbsent(sourceEntity, (k) -> new EntityData().setName(sourceEntity))
+				entitiesData.get(sourceEntity)
 						.setStatus(entityStatus.name()).setAppStatus(appStatus.name());
 
-				li("Status update for []: [], []", sourceEntity, entityStatus, appStatus);
+				lf("Status update for []: [], []", sourceEntity, entityStatus, appStatus);
 				return gui.sendOutput(new AgentWave(entityStatus.name(), sourceEntity, ENTITY_STATUS_ELEMENT))
 						&& gui.sendOutput(new AgentWave(appStatus.name(), sourceEntity, ENTITY_APP_STATUS_ELEMENT));
 
@@ -794,7 +820,15 @@ public class CentralMonitoringAndControlEntity extends EntityCore<Pylon> {
 					configWave.add(entry.getKey(), entry.getValue());
 				}
 
-				return gui.sendOutput(configWave);
+				boolean sentConfigs = gui.sendOutput(configWave);
+				if (uiConfigYaml != null) {
+					AgentWave uiConfigWave = new AgentWave();
+					uiConfigWave.resetDestination(Operations.SEND_UI_CONFIG.name());
+					uiConfigWave.add("yaml", uiConfigYaml);
+					gui.sendOutput(uiConfigWave);
+					li("Sent boot UI configuration to web client.");
+				}
+				return sentConfigs;
 			case GET_DAEMONS_LIST:
 				pushDaemonListToGui();
 				return true;
@@ -1099,5 +1133,41 @@ public class CentralMonitoringAndControlEntity extends EntityCore<Pylon> {
 			}
 		}
 		return sentAny;
+	}
+
+	/**
+	 * Loads the web UI configuration YAML file specified by {@link #CONFIG_UI_KEY}, checking both
+	 * direct filesystem paths and package-relative paths via {@link Loader#autoFind}.
+	 */
+	protected void loadUiConfig(MultiTreeMap configuration) {
+		if (configuration == null || !configuration.containsKey(CONFIG_UI_KEY)) {
+			lw("No [] key in M&C configuration: []", CONFIG_UI_KEY, configuration);
+			return;
+		}
+		String configPath = configuration.getAValue(CONFIG_UI_KEY);
+		if (configPath == null || configPath.trim().isEmpty()) {
+			lw("Parameter [] is empty.", CONFIG_UI_KEY);
+			return;
+		}
+
+		Path filePath = Paths.get(configPath);
+		if (!Files.exists(filePath)) {
+			List<String> checked = new LinkedList<>();
+			String resolved = Loader.autoFind(configuration.getValues(CategoryName.PACKAGE.s()),
+					configPath, null, null, null, checked);
+			if (resolved != null)
+				filePath = Paths.get(resolved);
+			else {
+				le("Cannot find UI config file []. Checked paths: []", configPath, checked);
+				return;
+			}
+		}
+
+		try {
+			uiConfigYaml = new String(Files.readAllBytes(filePath), StandardCharsets.UTF_8);
+			li("Loaded web UI configuration from [].", filePath.toString());
+		} catch (IOException e) {
+			le("Failed to read UI config file []: []", filePath.toString(), e.getMessage());
+		}
 	}
 }
