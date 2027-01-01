@@ -470,7 +470,14 @@ public class MultiTreeMap extends MultiValueMap {
 	public List<String> getHierarchicalNames() {
 		return new LinkedList<>(treeKeys);
 	}
-	
+
+	/**
+	 * @return the number of hierarchical names without copying the backing set.
+	 */
+	public int getHierarchicalNamesCount() {
+		return treeKeys.size();
+	}
+
 	/**
 	 * Alias for {@link #getHierarchicalNames()}.
 	 * 
@@ -919,49 +926,60 @@ public class MultiTreeMap extends MultiValueMap {
 	 * @return the String rendition of this tree, indented.
 	 */
 	public String toString(String indent, String baseIndent, int depth, boolean shorter) {
+		StringBuilder sb = new StringBuilder();
+		appendToString(sb, indent, baseIndent, depth, shorter);
+		return sb.toString();
+	}
+
+	protected void appendToString(StringBuilder sb, String indent, String baseIndent, int depth, boolean shorter) {
 		String SINGLE = "-", MULTI = ">";
 		String SHORT_SEP = shorter ? "," : "";
 		String NEW_ENTRY = shorter ? "" : "]:";
 		String NEW_LEVEL = shorter && indent.length() > baseIndent.length() ? ">" : "";
 		String KEY_IN = shorter ? "" : "[", KEY_OUT = shorter ? "" : "]";
 		String EMPTY = "<>";
-		String SEP = shorter ? "," : "\n";
-		
-		if(depth == 0)
-			return SHORT_SEP;
-		String ret = NEW_LEVEL;
+		char SEP = shorter ? ',' : '\n';
+
+		if(depth == 0) {
+			sb.append(SHORT_SEP);
+			return;
+		}
+		int startLen = sb.length();
+		sb.append(NEW_LEVEL);
 		boolean justtree = false; // if true, the tree has already started to print
 		if(backingMap.isEmpty())
-			ret += EMPTY;
+			sb.append(EMPTY);
 		for(String name : backingMap.keySet())
 			if(simpleKeys.contains(name)) {
 				if(shorter) // no short printing for simple keys
 					continue;
-				ret += (justtree || shorter ? "" : "\n") + indent + String.format("%-" + (padLen + 4) + "s",
-						"[" + name + "]" + (isSingleton(name) ? SINGLE : MULTI)) + backingMap.get(name);
+				if(!(justtree || shorter))
+					sb.append('\n');
+				sb.append(indent)
+						.append(String.format("%-" + (padLen + 4) + "s",
+								"[" + name + "]" + (isSingleton(name) ? SINGLE : MULTI)))
+						.append(backingMap.get(name));
 				justtree = false;
 			}
 			else {
-				ret += (justtree || shorter ? "" : "\n") + indent + KEY_IN + name + KEY_OUT
-						+ (shorter ? "" : (isSingleton(name) ? SINGLE : MULTI));
+				if(!(justtree || shorter))
+					sb.append('\n');
+				sb.append(indent).append(KEY_IN).append(name).append(KEY_OUT);
+				if(!shorter)
+					sb.append(isSingleton(name) ? SINGLE : MULTI);
 				justtree = true;
 				boolean first = true;
 				for(Object o : backingMap.get(name)) {
-					/*
-					 * Avoid
-					 * "ClassCastException because net.xqhs.flash.core.util.MultiTreeMap.toString() cannot be evaluate"
-					 */
 					if(o instanceof MultiTreeMap) {
 						MultiTreeMap mtm = (MultiTreeMap) o;
-						ret += (first ? "" : (indent + baseIndent + NEW_ENTRY))
-								+ mtm.toString(indent + baseIndent, baseIndent, depth - 1, shorter);
+						if(!first)
+							sb.append(indent).append(baseIndent).append(NEW_ENTRY);
+						mtm.appendToString(sb, indent + baseIndent, baseIndent, depth - 1, shorter);
 						first = false;
 					}
 				}
 			}
-		// if(ret.length() > 0)
-		if(!ret.endsWith(SEP))
-			ret += SEP;
-		return ret;
+		if(sb.length() == startLen || sb.charAt(sb.length() - 1) != SEP)
+			sb.append(SEP);
 	}
 }

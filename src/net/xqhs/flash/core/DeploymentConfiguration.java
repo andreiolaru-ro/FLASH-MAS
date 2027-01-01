@@ -18,6 +18,7 @@ import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 import net.xqhs.flash.core.util.ContentHolder;
 import net.xqhs.flash.core.util.MultiTreeMap;
@@ -165,7 +166,9 @@ public class DeploymentConfiguration extends MultiTreeMap {
 	 * The correspondence between names and local IDs, used to assign contexts by names.
 	 */
 	protected Map<String, String>	name_ids	= new HashMap<>();
-	
+	/** Sequence used to disambiguate {@code #hashCode} collisions at high entity counts. */
+	private static final AtomicLong localIdCollisionSeq = new AtomicLong(0);
+
 	/**
 	 * A node in the context stack. The context stack is used in order to keep track of location in the configuration
 	 * tree while parsing CLI arguments.
@@ -362,8 +365,10 @@ public class DeploymentConfiguration extends MultiTreeMap {
 				// must remove if empty
 				boolean remove = true;
 				for(String idSub : localIDs.getKeys())
-					if(localIDs.getATree(idSub).getValues(CONTEXT_ELEMENT_NAME).contains(id))
+					if(localIDs.getATree(idSub).getValues(CONTEXT_ELEMENT_NAME).contains(id)){
 						remove = false;
+						break;
+					}
 				if(remove)
 					toRemove.put(id, localIDs.getATree(id).getValues(CONTEXT_ELEMENT_NAME));
 			}
@@ -384,8 +389,12 @@ public class DeploymentConfiguration extends MultiTreeMap {
 		
 		log.lf("==============================================================");
 		log.lf("==============================================================");
-		log.li("final config:", this);
-		
+		if(localIDs.getHierarchicalNamesCount() <= 500)
+			log.li("final config:", this);
+		else
+			log.li("final config: [] entities loaded (full tree dump skipped for large deployment).",
+					Integer.valueOf(localIDs.getHierarchicalNamesCount()));
+
 		log.doExit();
 		lock();
 		return this;
@@ -1112,7 +1121,7 @@ public class DeploymentConfiguration extends MultiTreeMap {
 			if(category != null && category.isUnique())
 				catTree.addSingleTree(name, node);
 			else {
-				if(autoCreated != null && catTree.getHierarchicalNames().size() == 1) {
+				if(autoCreated != null && catTree.getHierarchicalNamesCount() == 1) {
 					String firstName = catTree.getHierarchicalNames().get(0);
 					if(catTree.getTrees(firstName).size() == 1
 							&& autoCreated.contains(catTree.getATree(firstName).getSingleValue(LOCAL_ID_ATTRIBUTE))) {
@@ -1127,14 +1136,16 @@ public class DeploymentConfiguration extends MultiTreeMap {
 				catTree.addOneTree(name, node);
 			}
 		}
-		
+
 		// create a local id and add it to the list
+		MultiTreeMap localIdTree = rootTree.getSingleTree(LOCAL_ID_ATTRIBUTE, true);
 		String id = "#" + node.hashCode();
-		rootTree.getSingleTree(LOCAL_ID_ATTRIBUTE, true).addSingleTree(id, node);
+		while(localIdTree.containsKey(id))
+			id = "#" + node.hashCode() + "_" + localIdCollisionSeq.incrementAndGet();
+		localIdTree.addSingleTree(id, node);
 		node.addSingleValue(LOCAL_ID_ATTRIBUTE, id);
 		node.addSingleValue(CATEGORY_ATTRIBUTE_NAME, categoryName);
 		name_ids.put(name, id);
-		
 		return name;
 	}
 	

@@ -37,22 +37,22 @@ public class Deployment extends Unit {
 		setUnitName("deployment");
 		setLoggerType(PlatformUtils.platformLogType());
 	}
-	
+
 	/**
 	 * Singleton instance of the deployment.
 	 */
 	static Deployment deployment = new Deployment();
-	
+
 	/**
 	 * The ID of the deployment.
 	 */
 	String deploymentID = null;
 
-    /**
-     * Field set by the nostart category name. If false, then no node should start.
-     */
-    private boolean start = true;
-	
+	/**
+	 * Field set by the nostart category name. If false, then no node should start.
+	 */
+	private boolean start = true;
+
 	/**
 	 * @return the singleton instance of the deployment.
 	 */
@@ -60,16 +60,16 @@ public class Deployment extends Unit {
 		return deployment;
 	}
 
-    /**
-     * @return the value of the start field.
-     */
-    public boolean doStart() {
-        return start;
-    }
-	
+	/**
+	 * @return the value of the start field.
+	 */
+	public boolean doStart() {
+		return start;
+	}
+
 	/**
 	 * Creates a basic {@link LoadPack} using the current deployment ID and a given {@link Logger}.
-	 * 
+	 *
 	 * @param log
 	 *            - the logger to use, or <code>null</code> to use the default logger.
 	 * @return a new {@link LoadPack} instance that can be used to load entities.
@@ -81,14 +81,14 @@ public class Deployment extends Unit {
 	/**
 	 * Loads a deployment starting from command line arguments.
 	 * <p>
-	 * 
+	 *
 	 * @param args
 	 *            - the arguments received by the program.
 	 * @return the {@link List} of {@link Node} instances that were loaded.
 	 */
 	public List<Node> loadDeployment(List<String> args) {
 		lf("Loading deployment.");
-		
+
 		// load settings & scenario
 		DeploymentConfiguration deploymentConfiguration = null;
 		try {
@@ -98,14 +98,14 @@ public class Deployment extends Unit {
 			le("settings were locked (shouldn't ever happen): ", PlatformUtils.printException(e));
 			return null;
 		}
-		
+
 		// get configurations for individual nodes
 		List<Node> nodes = new LinkedList<>();
 		List<MultiTreeMap> allEntities = deploymentConfiguration.getEntityList();
 		List<MultiTreeMap> nodesTrees = DeploymentConfiguration.filterCategoryInContext(allEntities,
 				CategoryName.NODE.s(), null);
 		if(nodesTrees == null || nodesTrees.isEmpty()) { // the DeploymentConfiguration should have created at least an
-															// empty node.
+			// empty node.
 			le("No nodes present in the configuration.");
 			return null;
 		}
@@ -115,31 +115,31 @@ public class Deployment extends Unit {
 		NodeLoader nodeLoader = new NodeLoader();
 		nodeLoader.configure(null, getBasicLoadPack(null));
 
-        MultiTreeMap deploymentTree = DeploymentConfiguration
-                .filterCategoryInContext(allEntities, CategoryName.DEPLOYMENT.s(), null).get(0);
+		MultiTreeMap deploymentTree = DeploymentConfiguration
+				.filterCategoryInContext(allEntities, CategoryName.DEPLOYMENT.s(), null).get(0);
 
-        // check if no_start category name is set
-        start = !deploymentTree.isSet(CategoryName.NOSTART.s());
+		// check if no_start category name is set
+		start = !deploymentTree.isSet(CategoryName.NOSTART.s());
 
-        // get the list of the selected nodes from the SELECT category
-        List<String> selectedNodes = deploymentTree.getValues(CategoryName.SELECT.s());
+		// get the list of the selected nodes from the SELECT category
+		List<String> selectedNodes = deploymentTree.getValues(CategoryName.SELECT.s());
 
-        // filter the nodesTree by the selected nodes so that only those nodes will be loaded and started
-        if (!selectedNodes.isEmpty()) {
-            List<MultiTreeMap> filteredNodesTrees = new LinkedList<>();
-            for (MultiTreeMap node : nodesTrees) {
-                String name = node.getFirstValue(DeploymentConfiguration.NAME_ATTRIBUTE_NAME);
-                if (selectedNodes.contains(name)) {
-                    filteredNodesTrees.add(node);
-                }
-            }
+		// filter the nodesTree by the selected nodes so that only those nodes will be loaded and started
+		if (!selectedNodes.isEmpty()) {
+			List<MultiTreeMap> filteredNodesTrees = new LinkedList<>();
+			for (MultiTreeMap node : nodesTrees) {
+				String name = node.getFirstValue(DeploymentConfiguration.NAME_ATTRIBUTE_NAME);
+				if (selectedNodes.contains(name)) {
+					filteredNodesTrees.add(node);
+				}
+			}
 
-            nodesTrees = filteredNodesTrees;
-            lf("Node selection active. Selected nodes: []", selectedNodes);
-        }
-        if (!selectedNodes.isEmpty() && nodesTrees.isEmpty()) {
-            lw("No matching nodes found for selection: []", selectedNodes);
-        }
+			nodesTrees = filteredNodesTrees;
+			lf("Node selection active. Selected nodes: []", selectedNodes);
+		}
+		if (!selectedNodes.isEmpty() && nodesTrees.isEmpty()) {
+			lw("No matching nodes found for selection: []", selectedNodes);
+		}
 
 		for(MultiTreeMap nodeConfig : nodesTrees) {
 			lf("Loading node ", EntityIndex.mockPrint(CategoryName.NODE.s(),
@@ -157,12 +157,32 @@ public class Deployment extends Unit {
 		doExit();
 		return nodes;
 	}
-	
+
+	/**
+	 * Builds a reverse index from parent context local ID to the entities belonging to that context,
+	 * turning per-entity subordinate lookup from O(N) into O(1).
+	 *
+	 * @param entitiesToLoad
+	 *            - the full list of entity configurations to index.
+	 * @return a map from context local ID to entities in that context.
+	 */
+	protected static Map<String, List<MultiTreeMap>> indexByContext(List<MultiTreeMap> entitiesToLoad) {
+		Map<String, List<MultiTreeMap>> byContext = new HashMap<>();
+		for(MultiTreeMap element : entitiesToLoad) {
+			if(element.isSimple(DeploymentConfiguration.CONTEXT_ELEMENT_NAME)) {
+				for(String ctxId : element.getValues(DeploymentConfiguration.CONTEXT_ELEMENT_NAME)) {
+					byContext.computeIfAbsent(ctxId, k -> new ArrayList<>()).add(element);
+				}
+			}
+		}
+		return byContext;
+	}
+
 	/**
 	 * Loads a set of entities in the given node, using the provided {@link LoadPack} instance.
 	 * <p>
 	 * if provided, the loaded entities will be added to the given map of loaded entities.
-	 * 
+	 *
 	 * @param entitiesToLoad
 	 *            - the entities to load, as a list of {@link MultiTreeMap} entity configurations
 	 * @param hostNode
@@ -174,10 +194,11 @@ public class Deployment extends Unit {
 	 * @return a {@link List} of newly loaded entities
 	 */
 	public List<Entity<?>> loadEntities(List<MultiTreeMap> entitiesToLoad, Node hostNode, LoadPack loadPack,
-			Map<String, Entity<?>> loadedEntities) {
+										Map<String, Entity<?>> loadedEntities) {
 		lf("Loading node [] Loading order: ", hostNode.getName(), loadPack.getLoadOrder());
 		List<Entity<?>> newLoadedEntities = new LinkedList<>();
 		Map<String, Entity<?>> loaded = loadedEntities != null ? loadedEntities : new HashMap<>();
+		Map<String, List<MultiTreeMap>> byContext = indexByContext(entitiesToLoad);
 		for(String catName : loadPack.getLoadOrder()) {
 			List<MultiTreeMap> entities = DeploymentConfiguration.filterCategoryInContext(entitiesToLoad, catName,
 					null);
@@ -185,12 +206,15 @@ public class Deployment extends Unit {
 				li("No [] entities defined.", catName);
 				continue;
 			}
-			lf("Loading category [] with previously loaded items ", catName, loaded.keySet());
-			
+			if(loaded.size() <= 500)
+				lf("Loading category [] with previously loaded items ", catName, loaded.keySet());
+			else
+				lf("Loading category [] with [] previously loaded items.", catName, Integer.valueOf(loaded.size()));
+
 			for(MultiTreeMap entityConfig : entities) {
 				String name = entityConfig.getFirstValue(DeploymentConfiguration.NAME_ATTRIBUTE_NAME),
 						local_id = entityConfig.getSingleValue(DeploymentConfiguration.LOCAL_ID_ATTRIBUTE);
-				
+
 				// build context
 				List<EntityProxy<?>> context = new LinkedList<>();
 				if(entityConfig.isSimple(DeploymentConfiguration.CONTEXT_ELEMENT_NAME))
@@ -209,7 +233,7 @@ public class Deployment extends Unit {
 									loaded.entrySet().stream().map(e -> e.getKey() + "|" + e.getValue().getName())
 											.collect(Collectors.joining(",")));
 				SimpleEntry<String, Entity<?>> res = loadEntity(catName, entityConfig, entitiesToLoad, context,
-						loadPack);
+						loadPack, byContext);
 				if(res.getValue() != null) {
 					Entity<?> entity = res.getValue();
 					loaded.put(local_id, entity);
@@ -218,12 +242,15 @@ public class Deployment extends Unit {
 				}
 			}
 		}
-		lf("Loaded items:", newLoadedEntities);
+		if(newLoadedEntities.size() <= 500)
+			lf("Loaded items:", newLoadedEntities);
+		else
+			lf("Loaded [] items.", Integer.valueOf(newLoadedEntities.size()));
 		return newLoadedEntities;
 	}
-	
+
 	/**
-	 * 
+	 *
 	 * @param entitiesToLoad
 	 *            - the entities to load, as a list of {@link MultiTreeMap} entity configurations
 	 * @param loadPack
@@ -234,21 +261,22 @@ public class Deployment extends Unit {
 	 * @return a {@link List} of newly loaded entities
 	 */
 	public List<Entity<?>> loadEntities(List<MultiTreeMap> entitiesToLoad, LoadPack loadPack,
-			List<EntityProxy<? extends Entity<?>>> parentContext) {
+										List<EntityProxy<? extends Entity<?>>> parentContext) {
 		List<Entity<?>> newLoadedEntities = new LinkedList<>();
+		Map<String, List<MultiTreeMap>> byContext = indexByContext(entitiesToLoad);
 		for(MultiTreeMap entityConfig : entitiesToLoad) {
 			String catName = entityConfig.getAValue(DeploymentConfiguration.CATEGORY_ATTRIBUTE_NAME);
 			SimpleEntry<String, Entity<?>> res = loadEntity(catName, entityConfig, entitiesToLoad, parentContext,
-					loadPack);
+					loadPack, byContext);
 			if(res.getValue() != null)
 				newLoadedEntities.add(res.getValue());
 		}
 		return newLoadedEntities;
 	}
-	
+
 	/**
 	 * Loads one entity.
-	 * 
+	 *
 	 * @param catName
 	 *            - the category name of the entity to load
 	 * @param entityConfig
@@ -262,7 +290,16 @@ public class Deployment extends Unit {
 	 * @return the loaded entity, or <code>null</code> if the entity could not be loaded.
 	 */
 	protected SimpleEntry<String, Entity<?>> loadEntity(String catName, MultiTreeMap entityConfig,
-			List<MultiTreeMap> entitiesToLoad, List<EntityProxy<? extends Entity<?>>> context, LoadPack loadPack) {
+														List<MultiTreeMap> entitiesToLoad, List<EntityProxy<? extends Entity<?>>> context, LoadPack loadPack) {
+		return loadEntity(catName, entityConfig, entitiesToLoad, context, loadPack, null);
+	}
+
+	/**
+	 * Loads one entity, optionally using a pre-built context index for O(1) subordinate lookup.
+	 */
+	protected SimpleEntry<String, Entity<?>> loadEntity(String catName, MultiTreeMap entityConfig,
+														List<MultiTreeMap> entitiesToLoad, List<EntityProxy<? extends Entity<?>>> context, LoadPack loadPack,
+														Map<String, List<MultiTreeMap>> byContext) {
 		// TODO add comments & notes about what names, kinds and ids really are.
 		// try to parse the name / obtain a kind (in order to find an appropriate loader)
 		CategoryName cat = CategoryName.byName(catName);
@@ -288,11 +325,11 @@ public class Deployment extends Unit {
 			if(id == null)
 				id = name;
 		}
-		
+
 		// in case the kind:id format was used, we only want the name to be the id
 		if(name != null && name.contains(DeploymentConfiguration.NAME_SEPARATOR) && id != null)
 			entityConfig.addFirst(DeploymentConfiguration.NAME_ATTRIBUTE_NAME, id);
-		
+
 		// find a loader for the entity
 		List<Loader<?>> loaderList = null;
 		String log_catLoad = null, log_kindLoad = null;
@@ -301,7 +338,7 @@ public class Deployment extends Unit {
 			// if the category in loader list
 			log_catLoad = catName;
 			if(loadPack.getLoaders().get(catName).containsKey(kind)) { // get loadPack.getLoaders() for this
-																		// kind
+				// kind
 				loaderList = loadPack.getLoaders().get(catName).get(kind);
 				log_catLoad = kind;
 			}
@@ -316,10 +353,16 @@ public class Deployment extends Unit {
 				}
 			}
 		}
-		
+
 		// build subordinate entities list
-		List<MultiTreeMap> subEntities = DeploymentConfiguration.filterContext(entitiesToLoad, local_id);
-		
+		List<MultiTreeMap> subEntities;
+		if(byContext != null) {
+			List<MultiTreeMap> indexed = byContext.get(local_id);
+			subEntities = indexed != null ? new LinkedList<>(indexed) : new LinkedList<>();
+		}
+		else
+			subEntities = DeploymentConfiguration.filterContext(entitiesToLoad, local_id);
+
 		// TODO: provide load() with context and an appropriate list of subordinate entities
 		// try to load the entity with a loader
 		Entity<?> entity = null;
@@ -340,7 +383,7 @@ public class Deployment extends Unit {
 			cp = Loader.autoFind(loadPack.getClassFactory(), loadPack.getPackages(), cp, kind, id, catName,
 					checkedPaths);
 			if(cp == null)
-                ALogging.getInstance().li_agr(Category.ERRORS, null, "class for [] not found", catName);
+				ALogging.getInstance().li_agr(Category.ERRORS, null, "class for [] not found", catName);
 			else {
 				// add the CP -- will be first
 				entityConfig.addFirstValue(SimpleLoader.CLASSPATH_KEY, cp);
@@ -349,12 +392,12 @@ public class Deployment extends Unit {
 				entity = loadPack.getDefaultLoader().load(entityConfig, context, subEntities);
 		}
 		if(entity != null) {
-            ALogging.getInstance().li_agr(Category.SETUP, entity, "entity loaded");
+			ALogging.getInstance().li_agr(Category.SETUP, entity, "entity loaded");
 			entityConfig.addSingleValue(DeploymentConfiguration.LOADED_ATTRIBUTE_NAME,
 					DeploymentConfiguration.LOADED_ATTRIBUTE_NAME);
 		}
 		else
-            ALogging.getInstance().li_agr(Category.ERRORS, null, "entity failed loading");
+			ALogging.getInstance().li_agr(Category.ERRORS, null, "entity failed loading");
 		return new SimpleEntry<>(id, entity);
 	}
 }
