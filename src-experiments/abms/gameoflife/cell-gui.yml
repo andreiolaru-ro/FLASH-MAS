@@ -1,0 +1,27 @@
+children:
+  - type: container
+    port: cell-controls
+    properties:
+      layout: column
+    children:
+      - type: container
+        port: cell-state-row
+        properties:
+          layout: row
+        children:
+          - type: label
+            value: "Alive:"
+            port: cell-state
+            role: title
+          - type: label
+            value: "false"
+            port: cell-state
+            role: content
+            when:
+              - cell-state: "false"
+                style: red
+      - type: button
+        value: Toggle State
+        port: cell-toggle
+        role: activate
+        notify: TOGGLE_STATE

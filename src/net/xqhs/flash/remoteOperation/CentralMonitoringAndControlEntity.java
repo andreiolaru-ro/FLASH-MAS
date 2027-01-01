@@ -761,8 +761,14 @@ public class CentralMonitoringAndControlEntity extends EntityCore<Pylon> {
 
 					return centralMessagingShard.sendMessage(wave);
 				} else {
-					wave.prependDestination("remote");
+					if (entityName.equals(wave.getFirstDestinationElement())) {
+						wave.removeFirstDestinationElement();
+					}
+					if (!"remote".equals(wave.getFirstDestinationElement())) {
+						wave.prependDestination("remote");
+					}
 					wave.prependDestination(entityName);
+					wave.recomputeCompleteDestination();
 
 					if ("standard-stop".equals(sourcePort)) {
 						wave.resetDestination(entityName, "remote", RemoteOperationShard.Operations.REMOTE_STOP.name());

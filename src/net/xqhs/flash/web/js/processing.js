@@ -61,19 +61,20 @@ const getStyleTriggers = (entityName, entityData) =>
 
 export function applyUpdatesOnPort(entityName, port, roles) {
     const entity = appContext.entities[entityName];
+    if (!entity || !entity.data) return;
     for (let role in roles) {
         const content = roles[role];
         const id = idOf(entityName, port, role);
         const data = entity.data[id];
+        if (!data) continue;
         data.value = content;
         ['form', 'spinner'].indexOf(data.type) != -1 ?
             $('#' + id).val(content) : $('#' + id).text(content);
 
         if (id in entity.styleTriggers)
-            entity.styleTriggers[id].forEach(id => applyStyles(entity, id, $('#' + id)));
+            entity.styleTriggers[id].forEach(triggerId => applyStyles(entity, triggerId, $('#' + triggerId)));
     }
 }
-
 // $element - jQuery element to apply the styles to (might not be added to the DOM yet)
 /**
  * @param {*} entity 

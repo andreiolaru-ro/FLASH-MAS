@@ -104,8 +104,13 @@ export function sendDeployCommand(ip, rawArguments) {
  */
 function recvMessage(message) {
     if (message.scope === 'updates' && message.subject === 'batch') {
+        const batch = message.content;
+        Object.entries(batch).forEach(([agentName, ports]) => {
+            Object.entries(ports).forEach(([port, roles]) => {
+                applyUpdatesOnPort(agentName, port, roles);
+            });
+        });
         loadVisualizations().then(viz => {
-            const batch = message.content;
             Object.entries(batch).forEach(([agentName, ports]) => {
                 const metricData = {};
                 Object.entries(ports).forEach(([port, roles]) => {

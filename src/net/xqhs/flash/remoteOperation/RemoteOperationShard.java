@@ -194,7 +194,10 @@ public class RemoteOperationShard extends AgentShardGeneral {
 						|| !SHARD_ENDPOINT.equals(((AgentWave) event).getFirstDestinationElement()))
 					break;
 				AgentWave incomingWave = ((AgentWave) event).removeFirstDestinationElement();
-				String command = incomingWave.getFirstDestinationElement().toUpperCase();
+				String firstDest = incomingWave.getFirstDestinationElement();
+				if(firstDest == null)
+					return;
+				String command = firstDest.toUpperCase();
 				switch(command) {
 					case "REMOTE_STOP":
 						li("Agent stopping requested remotely.");
@@ -213,7 +216,7 @@ public class RemoteOperationShard extends AgentShardGeneral {
 						getAgent().postAgentEvent(new AgentEvent(AgentEventType.APPLICATION_PAUSE));
 						break;
 					default:
-						lf("Unknown command received: []", command);
+						getAgent().postAgentEvent(incomingWave);
 						break;
 				}
 				return;

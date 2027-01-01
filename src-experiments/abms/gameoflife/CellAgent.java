@@ -32,6 +32,8 @@ import net.xqhs.flash.core.util.PlatformUtils;
 import net.xqhs.flash.remoteOperation.PropertyContainer;
 import net.xqhs.flash.remoteOperation.RemoteOperationShard;
 import testing.AgentPingPongPlain;
+import net.xqhs.flash.gui.GUILoad;
+import net.xqhs.flash.gui.structure.Element;
 
 public class CellAgent extends AgentPingPongPlain implements SteppableEntity, ShardContainer, PropertyContainer {
 
@@ -50,6 +52,9 @@ public class CellAgent extends AgentPingPongPlain implements SteppableEntity, Sh
 	private Set<String> neighbors = new HashSet<>();
 	private int aliveNeighborsCount = 0;
 	private int stepPhase = 0;
+
+	private static final String CELL_GUI_FILE = "src-experiments/abms/gameoflife/cell-gui.yml";
+	private static Element cellGuiTemplate = null;
 
 	public CellAgent(MultiTreeMap configuration) {
 		super();
@@ -87,6 +92,20 @@ public class CellAgent extends AgentPingPongPlain implements SteppableEntity, Sh
 		remoteOp.signalAgentEvent(new AgentEvent(AgentEventType.AGENT_START));
 		Set<String> properties = new HashSet<>(Arrays.asList("x", "y", "isAlive", "statusVal", "state", "color"));
 		remoteOp.registerOutputProperties(this, properties);
+		synchronized (CellAgent.class) {
+			if (cellGuiTemplate == null) {
+				cellGuiTemplate = GUILoad.load(
+						new MultiTreeMap().addOneValue(GUILoad.FILE_SOURCE_PARAMETER, CELL_GUI_FILE),
+						getLogger());
+			}
+		}
+		if (cellGuiTemplate != null) {
+			Element cellGui = (Element) cellGuiTemplate.clone();
+			Element stateLabel = cellGui.getChild("cell-state", "content");
+			if (stateLabel != null)
+				stateLabel.setValue(String.valueOf(isAlive));
+			remoteOp.addGuiElement(cellGui);
+		}
 		return true;
 	}
 
@@ -119,8 +138,10 @@ public class CellAgent extends AgentPingPongPlain implements SteppableEntity, Sh
 	}
 
 	@Override
-	public void step() {
+	public synchronized void step() {
 		if (!isRunning()) return;
+
+		boolean previousState = isAlive;
 
 		if (stepPhase % 2 == 0) {
 			for (String neighborName : neighbors) {
@@ -147,7 +168,11 @@ public class CellAgent extends AgentPingPongPlain implements SteppableEntity, Sh
 		}
 
 		stepPhase++;
-		remoteOp.step();
+		if (isAlive != previousState) {
+			remoteOp.sendOutput(new AgentWave(String.valueOf(isAlive), "cell-state"));
+		} else {
+			remoteOp.step();
+		}
 	}
 
 	@Override
@@ -159,6 +184,10 @@ public class CellAgent extends AgentPingPongPlain implements SteppableEntity, Sh
 		String endpoint = wave.getFirstDestinationElement();
 		if (StandardAgentShard.REMOTE.shardName().equals(endpoint)) {
 			remoteOp.signalAgentEvent(wave);
+			return true;
+		}
+		if ("TOGGLE_STATE".equals(endpoint)) {
+			toggleState();
 			return true;
 		}
 		// Ignore auxiliary/control waves (e.g., VisualizationTest/START_REPORTING_METRIC)
@@ -219,11 +248,18 @@ public class CellAgent extends AgentPingPongPlain implements SteppableEntity, Sh
 	/**
 	 * Restores the cell to its configured initial state for a fresh simulation run.
 	 */
+	protected synchronized void toggleState() {
+		this.isAlive = !this.isAlive;
+		this.nextState = this.isAlive;
+		remoteOp.sendOutput(new AgentWave(String.valueOf(isAlive), "cell-state"));
+	}
+
 	@Override
-	public void reset() {
+	public synchronized void reset() {
 		this.isAlive = this.initialState;
 		this.nextState = this.initialState;
 		this.aliveNeighborsCount = 0;
 		this.stepPhase = 0;
+		remoteOp.sendOutput(new AgentWave(String.valueOf(isAlive), "cell-state"));
 	}
 }

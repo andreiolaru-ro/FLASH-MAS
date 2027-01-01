@@ -59,6 +59,14 @@ public class GeneralCommunicationContext extends CommunicationContext
 		if(!targetEntity.isPresent())
 			return ler(false, "Target empty or not found in wave", wave);
 
+		String[] dests = wave.getDestinationElements();
+		boolean isRemoteControl = dests.length > 1 && "remote".equals(dests[1]);
+
+		if((!isSimulatedAgent || isRemoteControl) && receivers.containsKey(to)) {
+			receivers.get(to).receive(wave);
+			return true;
+		}
+
 		pendingWaves.add(wave);
 		return true;
 	}
